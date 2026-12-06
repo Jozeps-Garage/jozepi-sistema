@@ -12,6 +12,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "env:pull": "npx --yes vercel env pull .env.local",
     "test": "node --test --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=DEP0205 --import ./tests/register-alias.mjs tests/"
   },
   "dependencies": {
