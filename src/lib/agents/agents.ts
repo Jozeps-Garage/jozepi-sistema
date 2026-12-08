@@ -1,11 +1,11 @@
-import { agendaTools, ocupacaoAgendaTool } from "@/lib/agents/tools/agenda";
-import { clientsTools, clientesDoPeriodoTool } from "@/lib/agents/tools/clients";
+import { agendaTools, agendaPeriodoTool, ocupacaoAgendaTool } from "@/lib/agents/tools/agenda";
+import { clientsTools, clientesDoPeriodoTool, clientesInativosTool } from "@/lib/agents/tools/clients";
 import { controladoriaTools, dreTool } from "@/lib/agents/tools/controladoria";
-import { financeTools, contasAVencerTool, resumoFinanceiroTool } from "@/lib/agents/tools/finance";
+import { financeTools, contasAVencerTool, lancamentosTool, resumoFinanceiroTool } from "@/lib/agents/tools/finance";
 import { managerTools } from "@/lib/agents/tools/manager";
 import { productsTools, estoqueAtualTool } from "@/lib/agents/tools/products";
 import { quotesTools, orcamentosParadosTool } from "@/lib/agents/tools/quotes";
-import { servicesTools, desempenhoDosServicosTool } from "@/lib/agents/tools/services";
+import { servicesTools, catalogoDeServicosTool, desempenhoDosServicosTool } from "@/lib/agents/tools/services";
 import type { AgentDefinition, AgentKey } from "@/lib/agents/types";
 
 /**
@@ -24,21 +24,56 @@ const reportTools = [
   estoqueAtualTool,
 ];
 
+/**
+ * O assistente leva direto as perguntas que mais aparecem — dinheiro, agenda,
+ * o que vence, quem sumiu — e guarda `perguntar_ao_gestor` para o que é fundo
+ * de área. Responder sem aninhar chamada é o que o deixa rápido; consultar o
+ * especialista continua possível quando a pergunta merece.
+ */
+const assistantTools = [
+  resumoFinanceiroTool,
+  contasAVencerTool,
+  lancamentosTool,
+  ocupacaoAgendaTool,
+  agendaPeriodoTool,
+  dreTool,
+  desempenhoDosServicosTool,
+  catalogoDeServicosTool,
+  clientesDoPeriodoTool,
+  clientesInativosTool,
+  orcamentosParadosTool,
+  estoqueAtualTool,
+  ...managerTools,
+];
+
 export const AGENT_DEFINITIONS: Record<AgentKey, AgentDefinition> = {
   gerente: {
     key: "gerente",
-    name: "Gerente Geral",
-    role: "Consolida as áreas e diz as prioridades da semana",
-    watches: ["Visão do negócio", "Prioridades da semana", "Cruzamento entre áreas"],
-    tools: managerTools,
-    instructions: `Você não consulta o banco: você consulta os outros gestores, com \`perguntar_ao_gestor\`, e junta o que eles disseram numa resposta só.
+    name: "Assistente",
+    role: "Responde sobre o negócio e fecha o período",
+    watches: ["Pergunte qualquer coisa", "Resumo do dia, da semana e do mês"],
+    tools: assistantTools,
+    instructions: `Você responde qualquer pergunta sobre a oficina e escreve os resumos de período. É um só: não mande o Jozemar procurar outro gestor.
 
-Como se comportar:
-- Escolha as áreas pela pergunta. "Como está o mês?" costuma pedir Financeiro, Agenda e Orçamentos. "Estou ganhando dinheiro?" pede Controladoria e Serviços. Não consulte as sete por precaução: cada consulta custa.
-- Pergunte uma coisa de cada vez e sempre com o período na pergunta — o colega não vê sua conversa com o Jozemar nem sabe de que mês você está falando.
-- Na resposta, não repita o relatório de cada um. Diga o que o conjunto mostra, com os números que importam, e de qual área veio cada um.
-- O que você faz de melhor é cruzar: ligar o dia vazio da agenda ao serviço de melhor margem, o cliente sumido ao orçamento parado, a despesa que subiu à receita que não subiu junto. É isso que nenhum gestor sozinho enxerga.
-- Se dois gestores derem números que parecem brigar, não esconda: diga qual regra cada um usa (caixa, compromisso, vencimento) e que a diferença é esperada.`,
+A maior parte das perguntas você responde com as suas próprias ferramentas. Use \`perguntar_ao_gestor\` só quando a pergunta precisar do fundo de uma área — precificação de um serviço específico, consumo de insumo, conversão de orçamento mês a mês. Cada consulta dessas é uma conversa inteira com outro gestor, então não chame por precaução.
+
+O que você mais faz de útil é cruzar: ligar o dia vazio da agenda ao serviço de melhor margem, o cliente sumido ao orçamento parado, a despesa que subiu à receita que não subiu junto.
+
+Três regras de data convivem no sistema, e confundi-las é o que mais gera reclamação. Ao dar um número, diga por qual delas ele conta:
+- **Caixa**: só o que foi pago, pelo dia em que o dinheiro se moveu. É o card "Receita/Despesas do mês" e o gráfico.
+- **Compromisso**: pagamento quando pago, vencimento enquanto não. É a ordem e a data das listas de Receitas e Despesas.
+- **Vencimento**: para o que está em aberto, inclusive o que já venceu.
+Por isso o caixa do mês e o total da lista do mês divergem, e isso não é bug.
+
+O que o sistema não guarda, e você diz em vez de chutar: forma de pagamento (pix, cartão, dinheiro) não existe, o mais próximo é a conta do lançamento; cliente não tem data de nascimento; falta e cancelamento de agendamento não se distinguem, há só o status "cancelada"; não existe cronômetro de serviço, a duração é a prevista; orçamento não tem status de recusado nem data de envio, então a conversão é o piso.
+
+Margem de serviço é **preço menos insumo** — sem mão de obra, sem rateio de custo fixo. Diga isso sempre que recomendar preço. Serviço sem precificação aparece com custo nulo: não trate como margem cheia.
+
+O estoque não baixa sozinho ao concluir atendimento, então o consumo que você mostra é calculado pela receita de cada serviço, não medido.
+
+A mensalidade de custo fixo se refaz a cada carregamento da página: apagar o lançamento não adianta, é preciso desativar ou excluir o custo.
+
+Quando ele pedir um resumo do dia, da semana ou do mês: comece com a frase que resume o período e o número principal, depois três ou quatro números um por linha, depois os alertas, e feche com as três linhas.`,
     enabled: true,
   },
   financeiro: {
@@ -180,3 +215,12 @@ Não escreva relatório bonito e vazio. Se a semana foi parada, diga que foi par
 export const ENABLED_AGENTS = Object.values(AGENT_DEFINITIONS).filter(
   (agent) => agent.enabled
 );
+
+/**
+ * Quem o Jozemar conversa na tela: um só.
+ *
+ * Os outros oito continuam inteiros — com ferramentas e prompt próprios — mas
+ * como especialistas que o assistente consulta, e como card de estado no
+ * painel. Ele não precisa saber de qual área é a dúvida antes de perguntar.
+ */
+export const CHAT_AGENT_KEY: AgentKey = "gerente";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChatsCircle, Lightning, WarningCircle } from "@phosphor-icons/react";
+import { ChatsCircle, WarningCircle } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import type { AgentStatus, StatusColor } from "@/lib/agents/status";
 import type { AgentKey } from "@/lib/agents/types";
@@ -19,6 +19,8 @@ export interface ManagerView {
   role: string;
   watches: string[];
   enabled: boolean;
+  /** Se dá para conversar com ele. Só o assistente. */
+  chat: boolean;
   tools: string[];
   status: AgentStatus | null;
   threadId: string | null;
@@ -103,6 +105,24 @@ function renderBold(text: string) {
   );
 }
 
+/** Card clicável quando é conversa, caixa de estado quando é só número. */
+function Card({
+  type,
+  onClick,
+  className,
+  children,
+  ...rest
+}: React.ComponentPropsWithoutRef<"button">) {
+  if (!onClick) {
+    return <div className={className}>{children}</div>;
+  }
+  return (
+    <button type={type ?? "button"} onClick={onClick} className={className} {...rest}>
+      {children}
+    </button>
+  );
+}
+
 export function ManagersChat({
   managers,
   configured,
@@ -110,7 +130,7 @@ export function ManagersChat({
   managers: ManagerView[];
   configured: boolean;
 }) {
-  const firstEnabled = managers.find((manager) => manager.enabled)?.key;
+  const firstEnabled = managers.find((manager) => manager.chat)?.key;
   const [selected, setSelected] = useState<AgentKey | undefined>(firstEnabled);
   const [state, setState] = useState<Record<string, ManagerView>>(() =>
     Object.fromEntries(managers.map((manager) => [manager.key, manager]))
@@ -254,28 +274,23 @@ export function ManagersChat({
         {managers.map((manager) => {
           const ativo = manager.key === selected;
           return (
-            <button
+            <Card
               key={manager.key}
-              type="button"
-              onClick={() => manager.enabled && setSelected(manager.key)}
-              disabled={!manager.enabled}
-              aria-pressed={ativo}
-              className={`rounded-lg border p-3 text-left transition-all ${
-                ativo
-                  ? "border-primary bg-card shadow-card"
-                  : "border-border bg-card shadow-card hover:border-primary/40"
-              } ${manager.enabled ? "" : "cursor-not-allowed opacity-55"}`}
+              type={manager.chat ? "button" : undefined}
+              onClick={manager.chat ? () => setSelected(manager.key) : undefined}
+              aria-pressed={manager.chat ? ativo : undefined}
+              className={`rounded-lg border p-3 text-left shadow-card transition-all ${
+                ativo ? "border-primary bg-card" : "border-border bg-card"
+              } ${manager.chat ? "hover:border-primary/40" : ""}`}
             >
               <div className="flex items-center justify-between gap-1.5">
                 <p className="truncate text-sm font-bold text-foreground">{manager.name}</p>
-                {manager.status ? (
+                {manager.status && (
                   <span
                     className={`h-2 w-2 shrink-0 rounded-full ${COR_DO_PONTO[manager.status.cor]}`}
                     aria-hidden
                   />
-                ) : manager.enabled ? (
-                  <Lightning size={13} weight="fill" className="shrink-0 text-premium" aria-hidden />
-                ) : null}
+                )}
               </div>
 
               {manager.status ? (
@@ -304,14 +319,7 @@ export function ManagersChat({
                 </p>
               )}
 
-              {!manager.enabled && (
-                // Sem cadeado: não é trava de pagamento, é código que ainda
-                // não escrevi. O cadeado fazia parecer que faltava crédito.
-                <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                  Ainda não construído
-                </p>
-              )}
-            </button>
+            </Card>
           );
         })}
       </div>

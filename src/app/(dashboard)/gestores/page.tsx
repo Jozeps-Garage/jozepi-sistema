@@ -1,6 +1,6 @@
 import { Header } from "@/components/layout/header";
 import { ManagersChat, type ManagerView } from "@/components/agents/managers-chat";
-import { AGENT_DEFINITIONS } from "@/lib/agents/agents";
+import { AGENT_DEFINITIONS, CHAT_AGENT_KEY } from "@/lib/agents/agents";
 import { hasAnthropicKey } from "@/lib/agents/anthropic";
 import { loadAgentStatuses, type AgentStatus } from "@/lib/agents/status";
 import { loadMessages, loadThreads } from "@/lib/agents/threads";
@@ -75,13 +75,14 @@ export default async function GestoresPage() {
       role: agent.role,
       watches: agent.watches,
       enabled: agent.enabled,
+      chat: agent.key === CHAT_AGENT_KEY,
       tools: agent.tools.map((tool) => tool.name),
       status: statuses[agent.key] ?? null,
       threadId: null,
       messages: [],
     };
 
-    if (agent.enabled && workshopId) {
+    if (view.chat && workshopId) {
       try {
         const [thread] = await loadThreads(supabase, workshopId, agent.key);
         if (thread) {
@@ -108,7 +109,7 @@ export default async function GestoresPage() {
     <>
       <Header
         title="Central de Gestores"
-        description="Converse com o gestor de cada área. Ele lê os dados reais do sistema."
+        description="Pergunte qualquer coisa sobre o negócio. Ele lê os dados reais do sistema."
       />
       <ManagersChat managers={managers} configured={hasAnthropicKey()} />
     </>

@@ -48,6 +48,8 @@ import {
   Plus as LucidePlus,
   Trash2,
 } from "lucide-react";
+import { LerNotaComIa } from "@/components/finance/ler-nota-com-ia";
+import type { SugestaoDespesa } from "@/lib/agents/nota";
 import { ConfirmPaidDialog, TransferDialog } from "@/components/finance/cashflow-dialogs";
 import { AccountsPanel, type AccountStatementLine } from "@/components/finance/accounts-panel";
 import { CategoryManagerDialog } from "@/components/finance/category-manager";
@@ -3876,6 +3878,7 @@ function TransactionFormCard({
   allowItems = false,
   embedded = false,
   sharedFieldsOnly = false,
+  invoiceReader,
   onChange,
   onSubmit,
   onCancel,
@@ -3911,6 +3914,8 @@ function TransactionFormCard({
   embedded?: boolean;
   /** Edição do parcelamento inteiro: valor, datas e status são de cada parcela. */
   sharedFieldsOnly?: boolean;
+  /** Bloco de preencher a partir de uma nota. Só a despesa nova usa. */
+  invoiceReader?: React.ReactNode;
   onChange: (patch: Partial<TransactionForm>) => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   onCancel: () => void;
@@ -4016,6 +4021,8 @@ function TransactionFormCard({
         <h2 className="section-title">{title}</h2>
         <p className="mt-1 text-sm text-muted">{description}</p>
       </div>
+
+      {invoiceReader}
 
       <FormSection title="Informações gerais" first>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -4679,6 +4686,31 @@ export function FinancePage() {
   const [expenseForm, setExpenseForm] = useState<TransactionForm>(initialExpenseForm);
   const [showRevenueForm, setShowRevenueForm] = useState(false);
   const [showExpenseForm, setShowExpenseForm] = useState(false);
+
+  /**
+   * Põe no formulário o que a leitura da nota entendeu.
+   *
+   * Campo vazio não sobrescreve o que já estava: a leitura completa o que
+   * falta, não apaga o que o Jozemar digitou antes de mandar a nota.
+   */
+  function aplicarSugestaoDeNota(sugestao: SugestaoDespesa) {
+    setExpenseForm((prev) => ({
+      ...prev,
+      description: sugestao.description || prev.description,
+      amount: sugestao.amount || prev.amount,
+      invoiceNumber: sugestao.invoiceNumber || prev.invoiceNumber,
+      date: sugestao.date || prev.date,
+      dueDate: sugestao.dueDate || prev.dueDate,
+      paymentStatus: sugestao.paymentStatus,
+      supplierId: sugestao.supplierId || prev.supplierId,
+      categoryId: sugestao.categoryId || prev.categoryId,
+      discountValue: sugestao.discountValue || prev.discountValue,
+      surchargeValue: sugestao.surchargeValue || prev.surchargeValue,
+      items: sugestao.itens.length
+        ? sugestao.itens.map((item) => ({ ...createTransactionItem(), ...item }))
+        : prev.items,
+    }));
+  }
   const [editingRevenueId, setEditingRevenueId] = useState<string | null>(null);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   // Quando preenchido, salvar propaga os campos comuns para todas as parcelas.
@@ -7812,6 +7844,7 @@ export function FinancePage() {
                   buttonLabel="Salvar despesa"
                   allowInstallments
                   allowItems
+                  invoiceReader={<LerNotaComIa onFill={aplicarSugestaoDeNota} />}
                   onChange={(patch) => setExpenseForm((prev) => ({ ...prev, ...patch }))}
                   onSubmit={(event) => handleSaveManualTransaction(event, "despesa")}
                   onCancel={() => closeManualForm("despesa")}
