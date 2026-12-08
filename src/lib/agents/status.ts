@@ -214,22 +214,7 @@ export async function loadAgentStatuses(
     };
   }
 
-  // O Gerente mostra o quanto as outras áreas estão pedindo atenção.
-  const areas = Object.entries(status).filter(([key]) => key !== "relatorios");
-  const vermelhos = areas.filter(([, item]) => item?.cor === "vermelho").length;
-  const amarelos = areas.filter(([, item]) => item?.cor === "amarelo").length;
-  status.gerente = {
-    cor: vermelhos > 0 ? "vermelho" : amarelos > 0 ? "amarelo" : "verde",
-    numeros: [
-      { rotulo: "Áreas em alerta", valor: String(vermelhos) },
-      { rotulo: "Pedindo atenção", valor: String(amarelos) },
-      { rotulo: "Tranquilas", valor: String(areas.length - vermelhos - amarelos) },
-    ],
-    alerta:
-      vermelhos > 0
-        ? `${vermelhos} ${vermelhos === 1 ? "área precisa" : "áreas precisam"} de você hoje`
-        : null,
-  };
-
+  // O assistente não tem card: contar as cores dos outros seria um card
+  // sobre os cards, e a bolinha de cada área já diz quais pedem atenção.
   return status;
 }

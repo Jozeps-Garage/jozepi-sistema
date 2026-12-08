@@ -105,24 +105,6 @@ function renderBold(text: string) {
   );
 }
 
-/** Card clicável quando é conversa, caixa de estado quando é só número. */
-function Card({
-  type,
-  onClick,
-  className,
-  children,
-  ...rest
-}: React.ComponentPropsWithoutRef<"button">) {
-  if (!onClick) {
-    return <div className={className}>{children}</div>;
-  }
-  return (
-    <button type={type ?? "button"} onClick={onClick} className={className} {...rest}>
-      {children}
-    </button>
-  );
-}
-
 export function ManagersChat({
   managers,
   configured,
@@ -130,8 +112,11 @@ export function ManagersChat({
   managers: ManagerView[];
   configured: boolean;
 }) {
-  const firstEnabled = managers.find((manager) => manager.chat)?.key;
-  const [selected, setSelected] = useState<AgentKey | undefined>(firstEnabled);
+  // Um assistente só: a conversa não se escolhe, ela já está aberta. Os
+  // outros são painel, e por isso ficam fora da conversa e fora do estado
+  // de seleção, que deixou de existir.
+  const chatKey = managers.find((manager) => manager.chat)?.key;
+  const areas = managers.filter((manager) => !manager.chat);
   const [state, setState] = useState<Record<string, ManagerView>>(() =>
     Object.fromEntries(managers.map((manager) => [manager.key, manager]))
   );
@@ -142,7 +127,7 @@ export function ManagersChat({
   const [erro, setErro] = useState<string | null>(null);
   const fimDaLista = useRef<HTMLDivElement>(null);
 
-  const atual = selected ? state[selected] : undefined;
+  const atual = chatKey ? state[chatKey] : undefined;
 
   useEffect(() => {
     fimDaLista.current?.scrollIntoView({ block: "end" });
@@ -270,18 +255,12 @@ export function ManagersChat({
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-5">
-        {managers.map((manager) => {
-          const ativo = manager.key === selected;
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">
+        {areas.map((manager) => {
           return (
-            <Card
+            <div
               key={manager.key}
-              type={manager.chat ? "button" : undefined}
-              onClick={manager.chat ? () => setSelected(manager.key) : undefined}
-              aria-pressed={manager.chat ? ativo : undefined}
-              className={`rounded-lg border p-3 text-left shadow-card transition-all ${
-                ativo ? "border-primary bg-card" : "border-border bg-card"
-              } ${manager.chat ? "hover:border-primary/40" : ""}`}
+              className="rounded-lg border border-border bg-card p-3 text-left shadow-card"
             >
               <div className="flex items-center justify-between gap-1.5">
                 <p className="truncate text-sm font-bold text-foreground">{manager.name}</p>
@@ -319,7 +298,7 @@ export function ManagersChat({
                 </p>
               )}
 
-            </Card>
+            </div>
           );
         })}
       </div>
@@ -420,7 +399,7 @@ export function ManagersChat({
                 }
               }}
               rows={2}
-              placeholder={`Pergunte ao gestor de ${atual.name.toLowerCase()}...`}
+              placeholder="Pergunte qualquer coisa sobre o negócio..."
               disabled={streaming}
               className="min-h-11 flex-1 resize-none rounded-md border border-border bg-background px-3 py-2.5 text-base text-foreground placeholder:text-muted focus:border-primary focus:outline-none disabled:opacity-60 sm:text-sm"
             />
