@@ -4705,6 +4705,8 @@ export function FinancePage() {
       supplierId: sugestao.supplierId || prev.supplierId,
       categoryId: sugestao.categoryId || prev.categoryId,
       discountValue: sugestao.discountValue || prev.discountValue,
+      // Só junto com o valor: sem desconto na nota, a escolha do usuário fica.
+      discountType: sugestao.discountValue ? sugestao.discountType : prev.discountType,
       surchargeValue: sugestao.surchargeValue || prev.surchargeValue,
       items: sugestao.itens.length
         ? sugestao.itens.map((item) => ({ ...createTransactionItem(), ...item }))

@@ -9,10 +9,20 @@ import {
   resolveTimeZone,
 } from "@/lib/timezone";
 
-/** ~5 MB de base64, que é foto de celular de sobra. */
-const MAX_BASE64 = 5_000_000;
+/**
+ * A Vercel corta o corpo da requisição em 4,5 MB e devolve 413 antes de o
+ * código rodar. Base64 engorda o arquivo em um terço, então 4 MB de base64
+ * (~3 MB de arquivo) deixa folga para o JSON em volta e para o texto colado.
+ */
+const MAX_BASE64 = 4_000_000;
 
-const TIPOS_DE_IMAGEM = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const TIPOS_ACEITOS = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "application/pdf",
+];
 
 /**
  * Lê uma nota de fornecedor e devolve os campos da despesa.
@@ -46,9 +56,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Corpo inválido." }, { status: 400 });
   }
 
-  const { texto, imagem } = (body ?? {}) as {
+  const { texto, arquivo } = (body ?? {}) as {
     texto?: unknown;
-    imagem?: { base64?: unknown; mediaType?: unknown };
+    arquivo?: { base64?: unknown; mediaType?: unknown };
   };
 
   const entrada: EntradaDaNota = {};
@@ -57,26 +67,29 @@ export async function POST(request: Request) {
     entrada.texto = texto.slice(0, 20_000);
   }
 
-  if (imagem && typeof imagem.base64 === "string") {
-    if (imagem.base64.length > MAX_BASE64) {
+  if (arquivo && typeof arquivo.base64 === "string") {
+    if (arquivo.base64.length > MAX_BASE64) {
       return NextResponse.json(
-        { error: "Imagem grande demais. Tire a foto de novo com menos resolução." },
+        {
+          error:
+            "Arquivo grande demais (o limite é cerca de 3 MB). Tire a foto com menos resolução ou mande só as páginas da nota.",
+        },
         { status: 400 }
       );
     }
-    const tipo = typeof imagem.mediaType === "string" ? imagem.mediaType : "";
-    if (!TIPOS_DE_IMAGEM.includes(tipo)) {
+    const tipo = typeof arquivo.mediaType === "string" ? arquivo.mediaType : "";
+    if (!TIPOS_ACEITOS.includes(tipo)) {
       return NextResponse.json(
-        { error: "Formato de imagem não aceito. Use JPG, PNG ou WebP." },
+        { error: "Formato não aceito. Use PDF, JPG, PNG ou WebP." },
         { status: 400 }
       );
     }
-    entrada.imagem = { base64: imagem.base64, mediaType: tipo };
+    entrada.arquivo = { base64: arquivo.base64, mediaType: tipo };
   }
 
-  if (!entrada.texto && !entrada.imagem) {
+  if (!entrada.texto && !entrada.arquivo) {
     return NextResponse.json(
-      { error: "Cole o texto da nota ou envie a foto." },
+      { error: "Cole o texto da nota ou envie o arquivo." },
       { status: 400 }
     );
   }

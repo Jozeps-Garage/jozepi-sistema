@@ -1,12 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Camera, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
+import { Camera, Paperclip, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import type { SugestaoDespesa } from "@/lib/agents/nota";
 
-/** O mesmo teto da rota, para avisar antes de subir 8 MB à toa. */
-const MAX_BYTES = 3_500_000;
+/**
+ * Avisa aqui em vez de deixar a Vercel devolver um 413 sem explicação: ela
+ * corta o corpo em 4,5 MB, e o base64 engorda o arquivo em um terço.
+ */
+const MAX_BYTES = 2_900_000;
 
 /**
  * Lê uma nota e preenche o formulário de despesa.
@@ -27,11 +30,12 @@ export function LerNotaComIa({
   const [erro, setErro] = useState<string | null>(null);
   const [duvidas, setDuvidas] = useState<string[]>([]);
   const inputArquivo = useRef<HTMLInputElement>(null);
+  const inputCamera = useRef<HTMLInputElement>(null);
 
   async function ler() {
     if (lendo) return;
     if (!texto.trim() && !arquivo) {
-      setErro("Cole o texto da nota ou escolha a foto.");
+      setErro("Cole o texto da nota ou escolha o arquivo.");
       return;
     }
 
@@ -45,9 +49,11 @@ export function LerNotaComIa({
 
       if (arquivo) {
         if (arquivo.size > MAX_BYTES) {
-          throw new Error("Foto grande demais. Tire outra com menos resolução.");
+          throw new Error(
+            "Arquivo grande demais (o limite é cerca de 2,9 MB). Tire a foto com menos resolução ou mande só as páginas da nota."
+          );
         }
-        corpo.imagem = {
+        corpo.arquivo = {
           base64: await lerBase64(arquivo),
           mediaType: arquivo.type,
         };
@@ -70,6 +76,7 @@ export function LerNotaComIa({
       setTexto("");
       setArquivo(null);
       if (inputArquivo.current) inputArquivo.current.value = "";
+      if (inputCamera.current) inputCamera.current.value = "";
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Não consegui ler a nota.");
     } finally {
@@ -98,8 +105,8 @@ export function LerNotaComIa({
         <div>
           <p className="text-sm font-bold text-foreground">Preencher a partir de uma nota</p>
           <p className="mt-0.5 text-xs text-muted">
-            Cole o texto ou mande a foto. Os campos vêm preenchidos para você conferir —
-            nada é salvo sem você apertar Salvar.
+            Cole o texto, mande o PDF ou tire uma foto. Os campos vêm preenchidos para
+            você conferir — nada é salvo sem você apertar Salvar.
           </p>
         </div>
         <button
@@ -116,17 +123,37 @@ export function LerNotaComIa({
         value={texto}
         onChange={(event) => setTexto(event.target.value)}
         rows={3}
-        placeholder="Cole aqui o texto da nota, do e-mail ou do WhatsApp do fornecedor..."
+        placeholder="Cole aqui o texto da nota, do e-mail ou do WhatsApp do fornecedor — ou use o PDF abaixo..."
         disabled={lendo}
         className="w-full resize-none rounded-md border border-border bg-background px-3 py-2.5 text-base text-foreground placeholder:text-muted focus:border-premium focus:outline-none disabled:opacity-60 sm:text-sm"
       />
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
+        {/*
+          Dois campos, e não um: `capture` abre a câmera direto no celular, o que
+          impediria escolher um PDF que já está salvo no aparelho.
+        */}
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-background">
-          <Camera size={14} weight="light" aria-hidden />
-          {arquivo ? "Trocar foto" : "Foto da nota"}
+          <Paperclip size={14} weight="light" aria-hidden />
+          PDF ou imagem
           <input
             ref={inputArquivo}
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,image/webp"
+            className="hidden"
+            disabled={lendo}
+            onChange={(event) => {
+              setArquivo(event.target.files?.[0] ?? null);
+              setErro(null);
+            }}
+          />
+        </label>
+
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-background">
+          <Camera size={14} weight="light" aria-hidden />
+          Tirar foto
+          <input
+            ref={inputCamera}
             type="file"
             accept="image/jpeg,image/png,image/webp"
             capture="environment"
@@ -179,7 +206,7 @@ function lerBase64(arquivo: File) {
     const leitor = new FileReader();
     leitor.onload = () => {
       const resultado = String(leitor.result ?? "");
-      // data:image/jpeg;base64,XXXX -> XXXX
+      // data:application/pdf;base64,XXXX -> XXXX
       const virgula = resultado.indexOf(",");
       resolve(virgula >= 0 ? resultado.slice(virgula + 1) : resultado);
     };

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   acharCategoria,
   acharFornecedor,
+  blocoDoArquivo,
   buildNotaPrompt,
   mapearParaFormulario,
   type NotaLida,
@@ -120,6 +121,17 @@ describe("mapear a nota para o formulário", () => {
     assert.equal(s.surchargeValue, "");
   });
 
+  it("diz que o desconto é em reais, não em porcentagem", () => {
+    const s = mapearParaFormulario({
+      nota: nota({ valor_total: 1250.4, desconto: 62.52, acrescimo: 48 }),
+      fornecedores: FORNECEDORES, categorias: CATEGORIAS, hoje: HOJE,
+    });
+    // Sem isso, um formulário deixado em "percent" leria 62,52 como 62,52%.
+    assert.equal(s.discountType, "fixed");
+    assert.equal(s.discountValue, "62,52");
+    assert.equal(s.surchargeValue, "48,00");
+  });
+
   it("não inventa valor quando a nota não trouxe", () => {
     const s = mapearParaFormulario({
       nota: nota({ fornecedor: "Casa das Ceras", em_duvida: ["O valor total está borrado."] }),
@@ -173,5 +185,28 @@ describe("prompt da leitura", () => {
   it("aguenta oficina sem nenhum cadastro", () => {
     const vazio = buildNotaPrompt({ fornecedores: [], categorias: [], hoje: HOJE });
     assert.ok(vazio.includes("nenhum cadastrado ainda"));
+  });
+});
+
+describe("bloco do arquivo", () => {
+  it("manda PDF como documento, não como imagem", () => {
+    const bloco = blocoDoArquivo({ base64: "JVBERi0x", mediaType: "application/pdf" });
+    assert.equal(bloco.type, "document");
+    assert.deepEqual(bloco.type === "document" ? bloco.source : null, {
+      type: "base64",
+      media_type: "application/pdf",
+      data: "JVBERi0x",
+    });
+  });
+
+  it("manda foto como imagem, com o tipo que veio", () => {
+    const bloco = blocoDoArquivo({ base64: "/9j/4AAQ", mediaType: "image/png" });
+    assert.equal(bloco.type, "image");
+    assert.equal(
+      bloco.type === "image" && bloco.source.type === "base64"
+        ? bloco.source.media_type
+        : null,
+      "image/png"
+    );
   });
 });

@@ -4,6 +4,7 @@ import {
   createAnthropicClient,
   type Anthropic,
 } from "@/lib/agents/anthropic";
+import type { DiscountType } from "@/lib/finance/discount";
 import { formatMoneyInput } from "@/lib/utils/money";
 
 /** O que dá para tirar de uma nota de fornecedor. */
@@ -165,6 +166,12 @@ export interface SugestaoDespesa {
   fornecedorNovo: string | null;
   categoryId: string;
   categoryName: string | null;
+  /**
+   * Nota dá desconto em reais, nunca em porcentagem. O formulário guarda a
+   * escolha entre os dois, e ela precisa vir junto: se ficasse a do usuário,
+   * um "fixed" trocado por "percent" leria R$ 62,52 como 62,52%.
+   */
+  discountType: DiscountType;
   discountValue: string;
   surchargeValue: string;
   itens: { description: string; quantity: string; unitAmount: string }[];
@@ -210,6 +217,7 @@ export function mapearParaFormulario(input: {
     fornecedorNovo: !fornecedor && nota.fornecedor ? nota.fornecedor.trim() : null,
     categoryId: categoria?.id ?? "",
     categoryName: categoria?.name ?? null,
+    discountType: "fixed",
     discountValue: nota.desconto && nota.desconto > 0 ? formatMoneyInput(nota.desconto) : "",
     surchargeValue: nota.acrescimo && nota.acrescimo > 0 ? formatMoneyInput(nota.acrescimo) : "",
     itens: nota.itens
@@ -225,7 +233,34 @@ export function mapearParaFormulario(input: {
 
 export interface EntradaDaNota {
   texto?: string;
-  imagem?: { base64: string; mediaType: string };
+  /** Foto ou PDF. O `mediaType` decide qual bloco a API recebe. */
+  arquivo?: { base64: string; mediaType: string };
+}
+
+/**
+ * Escolhe o bloco pelo tipo do arquivo.
+ *
+ * PDF vai como `document`, e não como `image`: a API extrai o texto e as
+ * páginas por conta própria, o que lê melhor do que uma imagem da página.
+ */
+export function blocoDoArquivo(arquivo: {
+  base64: string;
+  mediaType: string;
+}): Anthropic.Beta.BetaContentBlockParam {
+  if (arquivo.mediaType === "application/pdf") {
+    return {
+      type: "document",
+      source: { type: "base64", media_type: "application/pdf", data: arquivo.base64 },
+    };
+  }
+  return {
+    type: "image",
+    source: {
+      type: "base64",
+      media_type: arquivo.mediaType as "image/jpeg",
+      data: arquivo.base64,
+    },
+  };
 }
 
 /** Manda a nota para o modelo e devolve os campos. */
@@ -238,21 +273,15 @@ export async function lerNota(input: {
   const client = createAnthropicClient();
 
   const conteudo: Anthropic.Beta.BetaContentBlockParam[] = [];
-  if (input.entrada.imagem) {
-    conteudo.push({
-      type: "image",
-      source: {
-        type: "base64",
-        media_type: input.entrada.imagem.mediaType as "image/jpeg",
-        data: input.entrada.imagem.base64,
-      },
-    });
+  // O arquivo vem antes do texto: é a ordem que a API pede para documento.
+  if (input.entrada.arquivo) {
+    conteudo.push(blocoDoArquivo(input.entrada.arquivo));
   }
   conteudo.push({
     type: "text",
     text: input.entrada.texto?.trim()
       ? `Leia esta nota e chame registrar_nota:\n\n${input.entrada.texto.trim()}`
-      : "Leia a nota da imagem e chame registrar_nota.",
+      : "Leia a nota do arquivo anexado e chame registrar_nota.",
   });
 
   const resposta = await client.beta.messages.create({
