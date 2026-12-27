@@ -27,6 +27,17 @@ CREATE TABLE IF NOT EXISTS public.backup_057_selante_para_cera (
   movido_em          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Tudo que vive em `public` é publicado pela API do Supabase. Esta tabela
+-- guarda preço cobrado por item de OS, e o sistema é multi-oficina, então
+-- sem isto um usuário logado de outra oficina poderia ler os valores daqui.
+--
+-- RLS ligada e NENHUMA policy: é de propósito. Sem policy ninguém passa pela
+-- API. Quem precisa dela é o rollback, que roda no SQL Editor como dono do
+-- banco e não esbarra em RLS. A tabela não é lida por tela nenhuma.
+ALTER TABLE public.backup_057_selante_para_cera ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON public.backup_057_selante_para_cera FROM anon, authenticated;
+
 -- Só faz sentido dentro da mesma oficina: Selante e Cera têm que ser as duas
 -- do mesmo dono, senão a OS passaria a apontar para o serviço de outra conta.
 WITH par AS (
