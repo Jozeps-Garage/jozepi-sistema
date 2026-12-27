@@ -157,6 +157,38 @@ function preview(body: string): string {
     .trim();
 }
 
+/**
+ * O prazo é guardado em minutos, mas ninguém configura em minutos.
+ *
+ * O campo pedia "minutos depois de finalizar" e o lembrete de manutenção
+ * queria 129600 ali. Agora são duas peças: um número e a unidade. O banco
+ * continua recebendo minutos — a conversão é só na tela.
+ */
+const UNIDADES = [
+  { chave: "minutos", rotulo: "minutos", fator: 1 },
+  { chave: "horas", rotulo: "horas", fator: 60 },
+  { chave: "dias", rotulo: "dias", fator: 1440 },
+] as const;
+
+type Unidade = (typeof UNIDADES)[number]["chave"];
+
+/** A maior unidade que divide certo: 1440 vira "1 dia", 90 vira "1 hora e meia" não cabe, fica "90 minutos". */
+function decompor(minutos: number): { valor: number; unidade: Unidade } {
+  if (minutos > 0 && minutos % 1440 === 0) {
+    return { valor: minutos / 1440, unidade: "dias" };
+  }
+  if (minutos > 0 && minutos % 60 === 0) {
+    return { valor: minutos / 60, unidade: "horas" };
+  }
+  return { valor: minutos, unidade: "minutos" };
+}
+
+function paraMinutos(valor: number, unidade: Unidade) {
+  const fator = UNIDADES.find((u) => u.chave === unidade)?.fator ?? 1;
+  // 525600 é o teto que o banco aceita (um ano).
+  return Math.min(525600, Math.max(0, Math.round(valor * fator)));
+}
+
 /** 1440 minutos é "1 dia", não "1440". Quem configura pensa em dias. */
 function emLinguagemHumana(minutos: number): string {
   if (minutos === 0) return "na hora";
@@ -364,6 +396,7 @@ export function WhatsappFlowsCard() {
   }
 
   const gatilhoDoRascunho = rascunho ? gatilhoDe(rascunho.event) : null;
+  const prazo = decompor(rascunho?.offset_minutes ?? 0);
 
   return (
     <SettingsCollapsibleCard
@@ -484,28 +517,60 @@ export function WhatsappFlowsCard() {
               </label>
 
               {gatilhoDoRascunho.prazo !== "nenhum" && (
-                <div className="flex flex-wrap items-end gap-3">
-                  <Input
-                    label={
-                      gatilhoDoRascunho.prazo === "antes"
-                        ? "Minutos antes do horário"
-                        : "Minutos depois de finalizar"
-                    }
-                    type="number"
-                    min={0}
-                    max={525600}
-                    value={rascunho.offset_minutes}
-                    onChange={(ev) =>
-                      setRascunho({
-                        ...rascunho,
-                        offset_minutes: Number(ev.target.value) || 0,
-                      })
-                    }
-                    className="w-48"
-                  />
-                  <p className="pb-3 text-xs text-muted">
-                    = {emLinguagemHumana(rascunho.offset_minutes)}
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                    {gatilhoDoRascunho.prazo === "antes"
+                      ? "Quanto tempo antes do horário"
+                      : "Quanto tempo depois de finalizar"}
                   </p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={525600}
+                      value={prazo.valor}
+                      aria-label={
+                        gatilhoDoRascunho.prazo === "antes"
+                          ? "Quanto tempo antes"
+                          : "Quanto tempo depois"
+                      }
+                      onChange={(ev) =>
+                        setRascunho({
+                          ...rascunho,
+                          offset_minutes: paraMinutos(
+                            Number(ev.target.value) || 0,
+                            prazo.unidade
+                          ),
+                        })
+                      }
+                      className="w-24 rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                    />
+                    <select
+                      value={prazo.unidade}
+                      aria-label="Unidade do prazo"
+                      onChange={(ev) =>
+                        setRascunho({
+                          ...rascunho,
+                          // Mantém o número e troca o que ele significa: quem
+                          // escreveu "2" e muda para dias quer dois dias.
+                          offset_minutes: paraMinutos(
+                            prazo.valor,
+                            ev.target.value as Unidade
+                          ),
+                        })
+                      }
+                      className="rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                    >
+                      {UNIDADES.map((u) => (
+                        <option key={u.chave} value={u.chave}>
+                          {u.rotulo}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-xs text-muted">
+                      {gatilhoDoRascunho.prazo === "antes" ? "antes" : "depois"}
+                    </span>
+                  </div>
                 </div>
               )}
 
