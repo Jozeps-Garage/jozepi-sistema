@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { forgetOwnWorkshop } from "@/lib/supabase/current-profile";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { getInviteLoginError } from "@/lib/invites";
@@ -63,6 +64,8 @@ export function LoginForm({
       return;
     }
 
+    // Entrou: o que a aba tiver guardado é de outra conta.
+    forgetOwnWorkshop();
     router.push("/");
     router.refresh();
   }

@@ -1486,6 +1486,22 @@ function isMissingColumnError(
   );
 }
 
+type Settled<T> =
+  | { ok: true; value: T }
+  | { ok: false; reason: unknown };
+
+/**
+ * Embrulha uma promessa que pode lançar para ela poder viajar junto das
+ * outras: dentro de um Promise.all, a primeira que lança cancelaria a leitura
+ * das demais, e aqui todas as dez precisam chegar.
+ */
+function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+  return promise.then(
+    (value) => ({ ok: true as const, value }),
+    (reason) => ({ ok: false as const, reason })
+  );
+}
+
 async function loadFinancialTransactions(
   supabase: ReturnType<typeof createClient>,
   workshopId: string
@@ -1537,20 +1553,34 @@ async function syncFixedCostExpenses(
       .map((tx) => [tx.source as string, tx])
   );
   const synced: FinancialTransaction[] = [];
-  const defaults = await resolveDefaultCashflowIds(
-    supabase,
-    workshopId,
-    "despesa",
-    FIXED_COST_CATEGORY_NAME
-  );
+  // A tela acabou de carregar contas e categorias; buscá-las outra vez aqui
+  // era a segunda ida ao banco pelas mesmas duas tabelas em cada carregamento
+  // do Financeiro. Agora só resolve quando faz falta — lançar um mês que não
+  // existe, ou completar um lançamento antigo que ficou sem conta ou sem
+  // categoria. Com os meses em dia, nenhum dos dois acontece e as duas
+  // consultas não saem.
+  let defaultsPromise: ReturnType<typeof resolveDefaultCashflowIds> | null = null;
+  function cashflowDefaults() {
+    defaultsPromise ??= resolveDefaultCashflowIds(
+      supabase,
+      workshopId,
+      "despesa",
+      FIXED_COST_CATEGORY_NAME
+    );
+    return defaultsPromise;
+  }
+
   // Pendente, e não "pago": o sistema sabe que a conta venceu, não que alguém
   // a pagou. Nascer paga escondia a conta da lista de contas a pagar e ainda
   // descontava do saldo um dinheiro que não tinha saído.
-  const cashflowInsert = {
-    ...(defaults.accountId ? { account_id: defaults.accountId } : {}),
-    ...(defaults.categoryId ? { category_id: defaults.categoryId } : {}),
-    payment_status: "pendente" as const,
-  };
+  async function cashflowInsertFields() {
+    const defaults = await cashflowDefaults();
+    return {
+      ...(defaults.accountId ? { account_id: defaults.accountId } : {}),
+      ...(defaults.categoryId ? { category_id: defaults.categoryId } : {}),
+      payment_status: "pendente" as const,
+    };
+  }
 
   for (const cost of costs) {
     if (!cost.active || cost.kind !== "real" || !cost.payment_day) continue;
@@ -1577,12 +1607,18 @@ async function syncFixedCostExpenses(
       const existing = bySource.get(source);
 
       if (existing) {
-        const needsUpdate =
+        const mudouAlgoDoCusto =
           Number(existing.amount) !== amount ||
           existing.description !== cost.name ||
-          existing.transaction_date !== paymentDate ||
-          (!existing.account_id && Boolean(defaults.accountId)) ||
-          (!existing.category_id && Boolean(defaults.categoryId));
+          existing.transaction_date !== paymentDate;
+        // Só o lançamento a que falta conta ou categoria precisa saber quais
+        // são as padrão; com as duas preenchidas, nem pergunta.
+        const faltaPreencher = !existing.account_id || !existing.category_id;
+        const defaults = faltaPreencher ? await cashflowDefaults() : null;
+        const needsUpdate =
+          mudouAlgoDoCusto ||
+          (!existing.account_id && Boolean(defaults?.accountId)) ||
+          (!existing.category_id && Boolean(defaults?.categoryId));
 
         if (!needsUpdate) continue;
 
@@ -1594,8 +1630,12 @@ async function syncFixedCostExpenses(
             category: FIXED_COST_CATEGORY_NAME,
             transaction_date: paymentDate,
             source,
-            ...(existing.account_id ? {} : cashflowInsert.account_id ? { account_id: cashflowInsert.account_id } : {}),
-            ...(existing.category_id ? {} : cashflowInsert.category_id ? { category_id: cashflowInsert.category_id } : {}),
+            ...(existing.account_id || !defaults?.accountId
+              ? {}
+              : { account_id: defaults.accountId }),
+            ...(existing.category_id || !defaults?.categoryId
+              ? {}
+              : { category_id: defaults.categoryId }),
           })
           .eq("id", existing.id)
           .eq("workshop_id", workshopId)
@@ -1621,7 +1661,7 @@ async function syncFixedCostExpenses(
         category: FIXED_COST_CATEGORY_NAME,
         transaction_date: paymentDate,
         source,
-        ...cashflowInsert,
+        ...(await cashflowInsertFields()),
         due_date: paymentDate,
       };
 
@@ -4764,6 +4804,11 @@ export function FinancePage() {
 
     setWorkshopId(profileWorkshopId);
 
+    // Toda consulta desta tela precisa só da oficina: nenhuma usa o resultado
+    // da outra. Estavam em fila porque o código esperava uma de cada vez, e
+    // cada espera custava uma viagem inteira ao servidor — quatro viagens para
+    // montar a tela. Agora saem todas juntas, e as respostas são lidas na mesma
+    // ordem de antes, cada uma com o seu próprio tratamento de erro.
     const [
       { data: ordersData, error: ordersError },
       suppliersResult,
@@ -4771,6 +4816,9 @@ export function FinancePage() {
       productsResult,
       nfseResult,
       clientsResult,
+      transactionsSettled,
+      cashflowSettled,
+      { data: transferData, error: transferError },
     ] =
       await Promise.all([
         supabase
@@ -4822,44 +4870,50 @@ export function FinancePage() {
           .select("id, name, document")
           .eq("workshop_id", profileWorkshopId)
           .order("name", { ascending: true }),
+        settle(loadFinancialTransactions(supabase, profileWorkshopId)),
+        settle(
+          Promise.all([
+            loadFinancialAccounts(supabase, profileWorkshopId),
+            loadFinancialCategories(supabase, profileWorkshopId),
+          ])
+        ),
+        supabase
+          .from("financial_transfers")
+          .select(
+            "id, workshop_id, from_account_id, to_account_id, amount, transfer_date, description, created_at"
+          )
+          .eq("workshop_id", profileWorkshopId)
+          .order("transfer_date", { ascending: false }),
       ]);
-    let transactionsData: FinancialTransaction[] = [];
-    try {
-      transactionsData = await loadFinancialTransactions(supabase, profileWorkshopId);
-    } catch (transactionsError) {
+    // A sincronização de custos fixos, mais abaixo, compara com o que veio.
+    const transactionsData: FinancialTransaction[] = transactionsSettled.ok
+      ? transactionsSettled.value
+      : [];
+
+    if (transactionsSettled.ok) {
+      setTransactions(transactionsSettled.value);
+    } else {
+      setTransactions([]);
       setError(
-        transactionsError instanceof Error
-          ? transactionsError.message
+        transactionsSettled.reason instanceof Error
+          ? transactionsSettled.reason.message
           : "Não foi possível carregar lançamentos."
       );
     }
 
-    setTransactions(transactionsData);
-
-    try {
-      const [loadedAccounts, loadedCategories] = await Promise.all([
-        loadFinancialAccounts(supabase, profileWorkshopId),
-        loadFinancialCategories(supabase, profileWorkshopId),
-      ]);
+    if (cashflowSettled.ok) {
+      const [loadedAccounts, loadedCategories] = cashflowSettled.value;
       setAccounts(loadedAccounts);
       setCategories(loadedCategories);
-    } catch (cashflowError) {
+    } else {
       setAccounts([]);
       setCategories([]);
       setError(
-        cashflowError instanceof Error
-          ? `${cashflowError.message} Aplique as migrations 030–033 no Supabase (SQL Editor) para contas, categorias e fluxo de caixa.`
+        cashflowSettled.reason instanceof Error
+          ? `${cashflowSettled.reason.message} Aplique as migrations 030–033 no Supabase (SQL Editor) para contas, categorias e fluxo de caixa.`
           : "Aplique as migrations 030–033 no Supabase (SQL Editor)."
       );
     }
-
-    const { data: transferData, error: transferError } = await supabase
-      .from("financial_transfers")
-      .select(
-        "id, workshop_id, from_account_id, to_account_id, amount, transfer_date, description, created_at"
-      )
-      .eq("workshop_id", profileWorkshopId)
-      .order("transfer_date", { ascending: false });
 
     if (!transferError) {
       setTransfers(

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { GearSix, SignOut } from "@phosphor-icons/react";
 import { UserRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { forgetOwnWorkshop } from "@/lib/supabase/current-profile";
 import { Button } from "@/components/ui/button";
 import { sidebarLabelClass } from "@/components/layout/sidebar";
 
@@ -27,6 +28,9 @@ export function UserMenu({ expanded, email, fullName, avatarUrl }: UserMenuProps
   async function handleLogout() {
     const supabase = createClient();
     await supabase.auth.signOut();
+    // A oficina fica guardada na aba enquanto ela viver; sem isto, quem
+    // entrasse em seguida herdaria a oficina de quem saiu.
+    forgetOwnWorkshop();
     router.push("/login");
     router.refresh();
   }
