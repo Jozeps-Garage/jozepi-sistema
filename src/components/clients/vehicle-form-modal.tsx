@@ -5,6 +5,7 @@ import { X } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ModelAutocomplete } from "@/components/clients/model-autocomplete";
+import { vehicleEditableName } from "@/lib/vehicles/format";
 import {
   emptyVehicle,
   type Client,
@@ -19,8 +20,10 @@ export function createVehicleFormItem(vehicle?: Vehicle | null): VehicleFormItem
     return {
       uiKey: vehicle.id,
       id: vehicle.id,
-      brand: vehicle.brand,
-      model: vehicle.model,
+      // O nome inteiro vai para o campo editável; a marca deixa de existir
+      // separada, senão ela volta grudada na frente a cada gravação.
+      brand: "",
+      model: vehicleEditableName(vehicle),
       plate: vehicle.plate ?? "",
       year: vehicle.year ? String(vehicle.year) : "",
       photoUrl1: vehicle.photo_url_1,
@@ -133,8 +136,8 @@ export function VehicleFormModal({
           </div>
         )}
 
-        {/* Marca e ano seguem no estado, sem campo, para editar um veículo antigo
-            não apagar o que já estava lá. */}
+        {/* O ano segue no estado, sem campo. A marca não: ela é parte do nome
+            que o campo abaixo edita por inteiro. */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <ModelAutocomplete
             label="Veículo"

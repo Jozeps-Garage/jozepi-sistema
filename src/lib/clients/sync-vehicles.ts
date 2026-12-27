@@ -13,7 +13,8 @@ function isVehicleFilled(v: ClientFormData["vehicles"][0]) {
  * Só o campo "Veículo" é obrigatório. Placa fica de fora porque dá para
  * cadastrar o cliente antes de ver o carro — entra como pré-cadastro e é
  * cobrada depois. Marca e ano não têm mais campo no formulário: continuam no
- * payload só para não apagar o que os veículos antigos já tinham.
+ * payload só para não apagar o que os veículos antigos já tinham — a marca
+ * agora entra junto do nome, no mesmo campo.
  */
 function isVehicleComplete(v: ClientFormData["vehicles"][0]) {
   return Boolean(v.model.trim());
@@ -100,7 +101,9 @@ export async function syncVehicles(
     const year = parseYear(v.year);
     const plate = (v.plate ?? "").trim().toUpperCase();
     const basePayload = {
-      brand: v.brand.trim(),
+      // O nome do carro mora inteiro em model. brand é coluna NOT NULL do
+      // schema antigo, de quando eram dois campos: fica vazia, nunca NULL.
+      brand: "",
       model: v.model.trim(),
       // NULL e não "": placa ausente precisa ser um só valor para as consultas
       // que contam pendência não terem que checar os dois.

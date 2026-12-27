@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { vehicleEditableName } from "@/lib/vehicles/format";
 import { createPortal } from "react-dom";
 import {
   Car,
@@ -39,8 +40,9 @@ function mapVehicleFromClient(v: NonNullable<Client["vehicles"]>[0]): VehicleFor
   return {
     uiKey: v.id,
     id: v.id,
-    brand: v.brand,
-    model: v.model,
+    // Igual ao modal do veículo: o nome inteiro num campo só.
+    brand: "",
+    model: vehicleEditableName(v),
     plate: v.plate ?? "",
     year: v.year ? String(v.year) : "",
     photoUrl1: v.photo_url_1,
@@ -152,8 +154,8 @@ function VehicleEditorModal({
           </div>
         )}
 
-        {/* Marca e ano continuam no estado, sem campo: editar um veículo antigo
-            não pode apagar o que já estava preenchido. */}
+        {/* O ano continua no estado, sem campo. A marca não: ela é parte do
+            nome que o campo abaixo edita por inteiro. */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <ModelAutocomplete
             label="Veículo"
