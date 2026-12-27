@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { forgetOwnWorkshop } from "@/lib/supabase/current-profile";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
@@ -65,6 +66,9 @@ export function SignupForm({
       return;
     }
 
+    // Terceira porta de entrada de conta, junto com entrar e sair: o que a
+    // aba tiver guardado é de outra pessoa.
+    forgetOwnWorkshop();
     router.push("/");
     router.refresh();
   }

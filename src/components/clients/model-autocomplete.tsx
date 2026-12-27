@@ -25,6 +25,12 @@ export function ModelAutocomplete({
 }: ModelAutocompleteProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  // A lista abre só por clicar no campo, e o Enter trocava o conteúdo pela
+  // primeira sugestão — num campo que agora guarda o nome inteiro do carro,
+  // "Volkswagen Gol" virava outra coisa só de clicar e apertar Enter para
+  // salvar. O Enter só escolhe depois de a pessoa andar na lista com as
+  // setas; fora isso ele passa direto, como em qualquer campo de texto.
+  const [navegouNaLista, setNavegouNaLista] = useState(false);
 
   const suggestions = useMemo(
     () => getVehicleModelSuggestions(brand, value),
@@ -35,6 +41,7 @@ export function ModelAutocomplete({
     onChange(model);
     setOpen(false);
     setActiveIndex(0);
+    setNavegouNaLista(false);
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -42,23 +49,26 @@ export function ModelAutocomplete({
 
     if (event.key === "ArrowDown") {
       event.preventDefault();
+      setNavegouNaLista(true);
       setActiveIndex((current) => (current + 1) % suggestions.length);
     }
 
     if (event.key === "ArrowUp") {
       event.preventDefault();
+      setNavegouNaLista(true);
       setActiveIndex(
         (current) => (current - 1 + suggestions.length) % suggestions.length
       );
     }
 
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && navegouNaLista) {
       event.preventDefault();
       selectModel(suggestions[activeIndex]);
     }
 
     if (event.key === "Escape") {
       setOpen(false);
+      setNavegouNaLista(false);
     }
   }
 
@@ -74,6 +84,7 @@ export function ModelAutocomplete({
             onChange(event.target.value);
             setOpen(true);
             setActiveIndex(0);
+            setNavegouNaLista(false);
           }}
           onFocus={() => setOpen(true)}
           onBlur={() => window.setTimeout(() => setOpen(false), 120)}

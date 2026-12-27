@@ -35,5 +35,19 @@ export function vehicleLabel(vehicle: VehicleLike, fallback = "Veículo") {
  * troca o nome todo.
  */
 export function vehicleEditableName(vehicle: VehicleLike) {
+  const brand = vehicle.brand?.trim() ?? "";
+  const model = vehicle.model?.trim() ?? "";
+  if (!brand) return model;
+
+  // Mesma regra da migration 055, e tem que ser a mesma: quando o modelo já
+  // começa pela marca ("jetour" + "Jetour T1"), juntar os dois duplicaria a
+  // palavra. Como a migration é de rodar à mão e isto roda no primeiro
+  // salvamento, é este caminho que decide o nome na prática — se divergir do
+  // SQL, grava o nome duplicado de vez, e aí a migration já não alcança a
+  // linha para consertar.
+  const marca = brand.toLowerCase();
+  const modelo = model.toLowerCase();
+  if (modelo === marca || modelo.startsWith(`${marca} `)) return model;
+
   return vehicleName(vehicle, "");
 }
