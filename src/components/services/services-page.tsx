@@ -167,9 +167,21 @@ function categoryFromKind(kind: CatalogKind) {
   return "Outros";
 }
 
+/**
+ * O que dá para escolher ao cadastrar.
+ *
+ * Stage saiu: o filtro logo acima já não o oferecia há tempos, pelo motivo
+ * escrito lá — não é um tipo de serviço, é um jeito de vender vários de uma
+ * vez. Só o formulário de cadastro continuava oferecendo, e a oficina não
+ * tinha nenhum cadastrado assim.
+ *
+ * O resto do `stage` fica de pé de propósito: a etiqueta, a cor e o
+ * `kindFromCategory` seguem entendendo a categoria "Stages", então uma linha
+ * antiga ou vinda de fora ainda aparece com o nome certo em vez de virar
+ * "Serviço" em silêncio. O que não dá mais é criar uma nova.
+ */
 const SERVICE_TYPE_OPTIONS: { id: CatalogKind; label: string }[] = [
   { id: "coating", label: "Coating" },
-  { id: "stage", label: "Stage" },
   { id: "servico", label: "Serviço" },
 ];
 
