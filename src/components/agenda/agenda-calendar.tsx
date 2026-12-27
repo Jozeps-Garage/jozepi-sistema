@@ -31,6 +31,7 @@ import {
 } from "@/components/quotes/service-catalog-dialog";
 import { kindFromCategory, type QuoteServiceRow } from "@/lib/quotes/catalog";
 import { createClient } from "@/lib/supabase/client";
+import { devePuxarFocoSozinho } from "@/lib/utils/auto-focus";
 import { assertMutationRows } from "@/lib/supabase/mutations";
 import { formatCurrency } from "@/lib/utils/format";
 import {
@@ -567,10 +568,12 @@ function AgendaDropdown({
         )
       : options;
 
+  // Mesma regra do catálogo: no celular o foco automático só serve para
+  // levantar o teclado por cima das opções.
   useEffect(() => {
-    if (canSearch) {
-      window.setTimeout(() => searchInputRef.current?.focus(), 0);
-    }
+    if (!canSearch || !devePuxarFocoSozinho()) return;
+    const id = window.setTimeout(() => searchInputRef.current?.focus(), 0);
+    return () => window.clearTimeout(id);
   }, [open, canSearch]);
 
   return (

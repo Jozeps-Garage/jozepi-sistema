@@ -19,6 +19,7 @@ import {
 import { formatCurrency } from "@/lib/utils/format";
 import { formatMoneyInput, maskCurrencyInput, parseCurrencyInput } from "@/lib/utils/money";
 import { useBodyScrollLock } from "@/lib/utils/body-scroll-lock";
+import { devePuxarFocoSozinho } from "@/lib/utils/auto-focus";
 
 const ICON_WEIGHT = "light" as const;
 const CATALOG_KIND_ORDER: QuoteItemKind[] = ["coating", "stage", "servico"];
@@ -257,6 +258,17 @@ export function ServiceCatalogDialog({
 
   useBodyScrollLock(open);
 
+  const buscaRef = useRef<HTMLInputElement>(null);
+
+  // Só puxa o foco onde existe teclado de verdade. No celular, abrir já
+  // digitando levanta o teclado e empurra a lista inteira para fora da tela —
+  // e quem abre o catálogo quer escolher da lista, não buscar.
+  useEffect(() => {
+    if (!open || !devePuxarFocoSozinho()) return;
+    const id = window.setTimeout(() => buscaRef.current?.focus(), 0);
+    return () => window.clearTimeout(id);
+  }, [open]);
+
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -429,10 +441,10 @@ export function ServiceCatalogDialog({
               aria-hidden
             />
             <input
+              ref={buscaRef}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Buscar coating, stage ou serviço..."
-              autoFocus
               className="w-full rounded-md border border-border bg-input py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
           </div>
