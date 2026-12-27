@@ -35,7 +35,6 @@ import {
   Trash,
   TrendDown,
   TrendUp,
-  Trophy,
   Wallet,
   WarningCircle,
   Wrench,
@@ -2308,8 +2307,6 @@ function monthKeyFromDateStr(dateStr: string): string {
 }
 
 const TRANSACTION_PAGE_SIZE = 30;
-/** Quantos itens os rankings mostram antes de "Ver todos". */
-const RANKING_PREVIEW_SIZE = 5;
 
 const PAYMENT_STATUS_OPTIONS: {
   value: PaymentStatus;
@@ -4779,8 +4776,6 @@ export function FinancePage() {
   const [launchErrors, setLaunchErrors] = useState<Record<string, string>>({});
   const [overviewChartInterval, setOverviewChartInterval] = useState<ChartInterval>("6m");
   const [overviewChartMode, setOverviewChartMode] = useState<ChartMode>("bars");
-  const [showAllServiceRanking, setShowAllServiceRanking] = useState(false);
-  const [showAllClientRanking, setShowAllClientRanking] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
   const [savingTransfer, setSavingTransfer] = useState(false);
   const [transferError, setTransferError] = useState<string | null>(null);
@@ -5668,51 +5663,6 @@ export function FinancePage() {
     () => Math.max(1, ...overviewChartData.flatMap((item) => [item.revenue, item.expense])),
     [overviewChartData]
   );
-
-  const serviceRevenue = reportOrders.reduce<Record<string, number>>((acc, order) => {
-    const items = order.service_order_items ?? [];
-    if (items.length === 0) {
-      acc["Serviços"] = (acc["Serviços"] ?? 0) + toCurrencyNumber(order.total_amount);
-      return acc;
-    }
-
-    items.forEach((item) => {
-      const service = firstRelation(item.services);
-      const serviceName = service?.name ?? "Serviço";
-      const storedUnit = toCurrencyNumber(item.unit_price);
-      const catalogPrice = toCurrencyNumber(service?.price);
-      const unitPrice = storedUnit > 0 ? storedUnit : catalogPrice;
-      const subtotal = unitPrice * (Number(item.quantity) || 1);
-      acc[serviceName] = (acc[serviceName] ?? 0) + subtotal;
-    });
-    return acc;
-  }, {});
-  const serviceRankingAll = Object.entries(serviceRevenue)
-    .map(([name, amount]) => ({ name, amount }))
-    .sort((a, b) => b.amount - a.amount);
-  // O donut continua sendo os cinco primeiros: fatia por fatia, mais que isso
-  // vira rodela ilegível.
-  const serviceRanking = serviceRankingAll.slice(0, RANKING_PREVIEW_SIZE);
-  const serviceTotal = serviceRanking.reduce((total, item) => total + item.amount, 0);
-  const donutSegments = serviceRanking.reduce<
-    { name: string; amount: number; dash: number; offset: number }[]
-  >((segments, item) => {
-    const previous = segments.reduce((total, segment) => total + segment.dash, 0);
-    const dash = serviceTotal > 0 ? (item.amount / serviceTotal) * 100 : 0;
-    return [...segments, { ...item, dash, offset: -previous }];
-  }, []);
-
-  const clientRankingAll = Object.values(
-    reportOrders.reduce<Record<string, { name: string; amount: number }>>((acc, order) => {
-      const clientName = firstRelation(order.clients)?.name ?? "Cliente não encontrado";
-      acc[clientName] = {
-        name: clientName,
-        amount: (acc[clientName]?.amount ?? 0) + toCurrencyNumber(order.total_amount),
-      };
-      return acc;
-    }, {})
-  ).sort((a, b) => b.amount - a.amount);
-  const clientRanking = clientRankingAll.slice(0, RANKING_PREVIEW_SIZE);
 
   const activeFixedCosts = fixedCosts.filter((cost) => cost.active);
   const fixedCostTransactionsBySource = useMemo(
@@ -7527,98 +7477,6 @@ export function FinancePage() {
                   />
                 </section>
 
-                <section className="rounded-lg border border-border bg-card shadow-card p-5 shadow-card">
-                  <div className="mb-5 flex items-center gap-3">
-                    <span className="icon-chip h-10 w-10">
-                      <ChartDonut size={20} weight={FINANCE_ICON_WEIGHT} aria-hidden />
-                    </span>
-                    <div>
-                      <h2 className="section-title">
-                        Serviços que mais geram receita
-                      </h2>
-                      <p className="text-sm text-muted">Com base nas OS finalizadas.</p>
-                    </div>
-                  </div>
-                  {serviceRanking.length > 0 ? (
-                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-[160px_1fr] sm:items-center">
-                      <svg viewBox="0 0 120 120" className="mx-auto h-40 w-40 -rotate-90">
-                        <circle cx="60" cy="60" r="44" fill="none" stroke="#e2e8f0" strokeWidth="18" />
-                        {donutSegments.map((segment, index) => (
-                          <circle
-                            key={segment.name}
-                            cx="60" cy="60" r="44" fill="none"
-                            stroke={DONUT_COLORS[index % DONUT_COLORS.length]}
-                            strokeWidth="18"
-                            strokeDasharray={`${segment.dash} ${100 - segment.dash}`}
-                            strokeDashoffset={segment.offset}
-                            pathLength="100"
-                          />
-                        ))}
-                      </svg>
-                      <div>
-                        <div
-                          className={`space-y-3 ${
-                            showAllServiceRanking
-                              ? "max-h-80 overflow-y-auto pr-1"
-                              : ""
-                          }`}
-                        >
-                          {(showAllServiceRanking
-                            ? serviceRankingAll
-                            : serviceRanking
-                          ).map((item, index) => (
-                            <div key={item.name} className="flex items-center justify-between gap-3 rounded-lg bg-background px-4 py-3">
-                              <span className="flex min-w-0 items-center gap-2.5 truncate text-sm font-semibold text-foreground">
-                                {/* Fora dos cinco do donut a bolinha some: repetir
-                                    a cor diria que o item é aquela fatia. */}
-                                <span
-                                  className={`h-3 w-3 shrink-0 rounded-full ${
-                                    index < RANKING_PREVIEW_SIZE ? "" : "bg-border"
-                                  }`}
-                                  style={
-                                    index < RANKING_PREVIEW_SIZE
-                                      ? { background: DONUT_COLORS[index % DONUT_COLORS.length] }
-                                      : undefined
-                                  }
-                                />
-                                {index + 1}. {item.name}
-                              </span>
-                              <span className="shrink-0 text-sm font-bold text-foreground">
-                                {formatCurrency(item.amount)}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                        {serviceRankingAll.length > RANKING_PREVIEW_SIZE && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setShowAllServiceRanking((value) => !value)
-                            }
-                            className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
-                          >
-                            {showAllServiceRanking ? (
-                              <>
-                                <CaretUp size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
-                                Ver menos
-                              </>
-                            ) : (
-                              <>
-                                <CaretDown size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
-                                Ver todos os {serviceRankingAll.length} serviços
-                              </>
-                            )}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="rounded-lg border border-dashed border-border bg-background px-4 py-10 text-center text-sm text-muted">
-                      Nenhum serviço finalizado para gerar o gráfico.
-                    </p>
-                  )}
-                </section>
-
               </div>
 
               <div className="sticky top-4 self-start space-y-4">
@@ -7684,59 +7542,6 @@ export function FinancePage() {
                 </div>
               </button>
 
-                <section className="rounded-lg border border-border bg-card p-4 shadow-card">
-                  <div className="mb-3 flex items-center gap-2">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-success/10 text-success">
-                      <Trophy size={16} weight={FINANCE_ICON_WEIGHT} aria-hidden />
-                    </span>
-                    <div>
-                      <h2 className="text-sm font-semibold text-foreground">Ranking de clientes</h2>
-                      <p className="text-xs text-muted">Clientes que mais gastaram.</p>
-                    </div>
-                  </div>
-                  <div
-                    className={`space-y-1.5 ${
-                      showAllClientRanking ? "max-h-72 overflow-y-auto pr-1" : ""
-                    }`}
-                  >
-                    {clientRanking.length > 0 ? (
-                      (showAllClientRanking
-                        ? clientRankingAll
-                        : clientRanking
-                      ).map((client, index) => (
-                        <div key={client.name} className="flex items-center justify-between gap-2 rounded-lg bg-background px-3 py-2">
-                          <span className="min-w-0 truncate text-xs font-semibold text-foreground">
-                            {index + 1}. {client.name}
-                          </span>
-                          <span className="shrink-0 text-xs font-bold text-success">
-                            {formatCurrency(client.amount)}
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="py-4 text-center text-xs text-muted">Nenhum cliente com receita finalizada.</p>
-                    )}
-                  </div>
-                  {clientRankingAll.length > RANKING_PREVIEW_SIZE && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAllClientRanking((value) => !value)}
-                      className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
-                    >
-                      {showAllClientRanking ? (
-                        <>
-                          <CaretUp size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
-                          Ver menos
-                        </>
-                      ) : (
-                        <>
-                          <CaretDown size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
-                          Ver todos os {clientRankingAll.length} clientes
-                        </>
-                      )}
-                    </button>
-                  )}
-                </section>
               </div>
             </div>
           )}

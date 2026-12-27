@@ -41,6 +41,7 @@ import {
 } from "@/lib/reports/export-pdf";
 import { exportReportsToExcel } from "@/lib/reports/export-excel";
 import { formatSequentialNumber } from "@/lib/reports/sequential-number";
+import { ReportsAnalysis } from "./reports-analysis";
 
 const REPORT_ICON_WEIGHT = "light" as const;
 const CLIENT_FILTER_ALL = "all";
@@ -603,6 +604,10 @@ export function ReportsPage() {
           </div>
         </div>
       )}
+
+      {/* O resumo vem antes da tabela e segue os mesmos filtros dela: trocar o
+          período ou o cliente lá em cima muda os dois juntos. */}
+      <ReportsAnalysis rows={filteredRows} />
 
       {/* Tabela */}
       <div className="card-surface overflow-x-auto">
