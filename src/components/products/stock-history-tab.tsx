@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, MagnifyingGlass, Trash } from "@phosphor-icons/react";
+import { MagnifyingGlass, Trash } from "@phosphor-icons/react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dropdown } from "@/components/ui/dropdown";
@@ -53,17 +53,55 @@ function extraNote(row: StockWriteOff<MovementWithProduct>) {
   return ` · ${note}`;
 }
 
-/** O que a baixa fez com o saldo. As datas ficam nas setas, ao lado. */
+/**
+ * Quanto tempo o produto durou — a pergunta que a aba existe para responder.
+ *
+ * Vinha junto com o "Acabou", na mesma linha cinza de 12px, enquanto o "−1"
+ * (igual em quase toda linha) levava vermelho e negrito. A ordem de leitura
+ * estava invertida: o que menos informava era o que mais aparecia.
+ */
+function duracao(row: StockWriteOff<MovementWithProduct>) {
+  if (!row.emptied) return null;
+  if (row.days === null) return null;
+  if (row.days === 0) return "Durou menos de um dia";
+  return `Durou ${formatDuration(row.days)}`;
+}
+
+/** O que a baixa fez com o saldo. */
 function statusLine(row: StockWriteOff<MovementWithProduct>) {
   if (!row.emptied) {
     const resto = row.movement.balanceAfter;
     return `Sobrou ${resto} ${resto === 1 ? "unidade" : "unidades"}`;
   }
-  if (row.days === null) return "Acabou";
-  // "durou no mesmo dia" não se lê; no dia da entrada a frase é outra.
-  if (row.days === 0) return "Acabou no mesmo dia";
-  return `Acabou · durou ${formatDuration(row.days)}`;
+  return "Acabou";
 }
+
+/**
+ * As duas datas em texto, sem cor e sem seta solta.
+ *
+ * Eram ↓ verde e ↑ vermelha, sem legenda nenhuma: dava para ler a tela
+ * inteira sem descobrir qual era a entrada. Vermelho ainda sugeria problema
+ * numa data que não tem nada de errado.
+ */
+function periodoEmTexto(row: StockWriteOff<MovementWithProduct>) {
+  const saiu = formatDate(row.movement.occurredOn);
+  return row.inStockSince
+    ? `Entrou ${formatDate(row.inStockSince)} · saiu ${saiu}`
+    : `Saiu ${saiu}`;
+}
+
+/** O valor formatado, ou null quando não há como saber. */
+function valorEmTexto(row: StockWriteOff<MovementWithProduct>) {
+  const saiu = valueOf(row);
+  if (saiu === null) return null;
+  return `${saiu.estimated ? "≈ " : ""}${formatCurrency(saiu.amount)}`;
+}
+
+const TITULO_APROXIMADO =
+  "Aproximado pelo custo do cadastro: esta saída não tem compra com valor registrado.";
+
+/** Linhas do cabeçalho e dos dados usam o mesmo desenho de colunas. */
+const GRADE_HISTORICO = "minmax(0,1fr) 15.5rem 7rem 2rem";
 
 /**
  * O que já saiu do estoque.
@@ -235,76 +273,127 @@ export function StockHistoryTab({
               : "Nenhuma baixa com esse filtro."}
           </p>
         ) : (
-          <ul className="divide-y divide-border">
-            {visible.map((row) => {
-              const { movement } = row;
-              const saiu = valueOf(row);
+          <>
+            {/* Tabela (md+): o cabeçalho é o que faltava — sem ele, as duas
+                datas e o número de unidades ficavam sem nome na tela. */}
+            <div className="hidden md:block">
+              <div
+                className="grid items-center gap-4 border-b border-border bg-background/60 px-4 py-3"
+                style={{ gridTemplateColumns: GRADE_HISTORICO }}
+              >
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Produto
+                </span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Entrou e saiu
+                </span>
+                <span className="text-right text-xs font-semibold uppercase tracking-wide text-muted">
+                  Valor
+                </span>
+                <span className="sr-only">Ações</span>
+              </div>
 
-              return (
-                <li
-                  key={movement.id}
-                  className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
-                >
-                  {/* Entrou em verde, saiu em vermelho: a leitura da linha
-                      começa pelas duas datas que a aba existe para comparar. */}
-                  <span className="w-24 shrink-0 space-y-0.5 text-xs font-semibold tabular-nums">
-                    <span
-                      className="flex items-center gap-1.5 text-success"
-                      aria-label={
-                        row.inStockSince
-                          ? `Entrou em ${formatDate(row.inStockSince)}`
-                          : "Sem entrada registrada"
-                      }
-                    >
-                      <ArrowDown size={12} weight="bold" aria-hidden />
-                      {row.inStockSince ? formatDate(row.inStockSince) : "—"}
-                    </span>
-                    <span
-                      className="flex items-center gap-1.5 text-danger"
-                      aria-label={`Saiu em ${formatDate(movement.occurredOn)}`}
-                    >
-                      <ArrowUp size={12} weight="bold" aria-hidden />
-                      {formatDate(movement.occurredOn)}
-                    </span>
-                  </span>
-                  <StockKindIcon kind={movement.productKind} size={28} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-foreground">
-                      {movement.productName}
-                    </span>
-                    <span className="block truncate text-xs text-muted">
-                      {statusLine(row)}
-                      {extraNote(row)}
-                    </span>
-                  </span>
-                  <span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums text-danger">
-                    −{movement.quantity}
-                  </span>
-                  <span
-                    className="w-28 shrink-0 text-right text-sm tabular-nums text-muted"
-                    title={
-                      saiu?.estimated
-                        ? "Aproximado pelo custo do cadastro: esta saída não tem compra com valor registrado."
-                        : undefined
-                    }
+              {visible.map((row) => {
+                const { movement } = row;
+                const valor = valorEmTexto(row);
+                const quantos = movement.quantity;
+
+                return (
+                  <div
+                    key={movement.id}
+                    className="grid items-center gap-4 border-b border-border/70 px-4 py-3 transition-colors last:border-b-0 hover:bg-background/70"
+                    style={{ gridTemplateColumns: GRADE_HISTORICO }}
                   >
-                    {saiu === null
-                      ? "—"
-                      : `${saiu.estimated ? "≈ " : ""}${formatCurrency(saiu.amount)}`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setConfirming(movement)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-danger transition-colors hover:bg-danger/10"
-                    aria-label={`Excluir a baixa de ${movement.productName}`}
-                    title="Excluir este registro"
-                  >
-                    <Trash size={15} weight="light" aria-hidden />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <StockKindIcon kind={movement.productKind} size={32} />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-foreground">
+                          {movement.productName}
+                        </p>
+                        <p className="text-xs text-muted">
+                          {duracao(row) ?? statusLine(row)}
+                          {extraNote(row)}
+                          {/* O número só aparece quando diz alguma coisa:
+                              "−1" em toda linha era ruído com destaque. */}
+                          {quantos !== 1 ? ` · ${quantos} unidades` : ""}
+                        </p>
+                      </div>
+                    </div>
+
+                    <p className="text-xs tabular-nums text-muted">
+                      {periodoEmTexto(row)}
+                    </p>
+
+                    <p
+                      className="text-right text-sm font-semibold tabular-nums text-foreground"
+                      title={valueOf(row)?.estimated ? TITULO_APROXIMADO : undefined}
+                    >
+                      {valor ?? "—"}
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() => setConfirming(movement)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                      aria-label={`Excluir a baixa de ${movement.productName}`}
+                      title="Excluir este registro"
+                    >
+                      <Trash size={15} weight="light" aria-hidden />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Celular: o nome vinha cortado em seis letras — dois produtos
+                diferentes apareciam os dois como "Pretin…". Aqui ele ocupa a
+                linha inteira e pode quebrar. */}
+            <ul className="divide-y divide-border md:hidden">
+              {visible.map((row) => {
+                const { movement } = row;
+                const valor = valorEmTexto(row);
+                const quantos = movement.quantity;
+
+                return (
+                  <li key={movement.id} className="flex items-start gap-3 px-4 py-3">
+                    <StockKindIcon kind={movement.productKind} size={32} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-foreground">
+                        {movement.productName}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {duracao(row) ?? statusLine(row)}
+                        {extraNote(row)}
+                        {quantos !== 1 ? ` · ${quantos} unidades` : ""}
+                      </p>
+                      <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums text-muted">
+                        <span>{periodoEmTexto(row)}</span>
+                        {valor && (
+                          <span
+                            className="text-sm font-semibold text-foreground"
+                            title={
+                              valueOf(row)?.estimated ? TITULO_APROXIMADO : undefined
+                            }
+                          >
+                            {valor}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setConfirming(movement)}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                      aria-label={`Excluir a baixa de ${movement.productName}`}
+                      title="Excluir este registro"
+                    >
+                      <Trash size={16} weight="light" aria-hidden />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </div>
 
