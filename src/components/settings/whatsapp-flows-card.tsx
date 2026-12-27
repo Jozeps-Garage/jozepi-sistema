@@ -7,6 +7,11 @@ import { Input } from "@/components/ui/input";
 import { SettingsCollapsibleCard } from "@/components/settings/settings-collapsible-card";
 import { createClient } from "@/lib/supabase/client";
 import { fetchOwnWorkshop } from "@/lib/supabase/current-profile";
+import {
+  comValorMinimo,
+  outrasCondicoes,
+  valorMinimoDe,
+} from "@/lib/whatsapp/conditions";
 
 /**
  * As mensagens automáticas da oficina.
@@ -40,6 +45,7 @@ interface Flow {
   body: string;
   active: boolean;
   offset_minutes: number;
+  conditions: Record<string, unknown>;
 }
 
 const GATILHOS: {
@@ -206,12 +212,23 @@ function emLinguagemHumana(minutos: number): string {
 /** Como a lista resume quando a mensagem sai. */
 function resumoDoPrazo(flow: Flow) {
   const g = gatilhoDe(flow.event);
-  if (g.prazo === "nenhum") return g.titulo;
   const quando = emLinguagemHumana(flow.offset_minutes);
-  return g.prazo === "antes"
-    ? `${g.titulo} · ${quando} antes`
-    : `${g.titulo} · ${quando} depois`;
+  const base =
+    g.prazo === "nenhum"
+      ? g.titulo
+      : g.prazo === "antes"
+        ? `${g.titulo} · ${quando} antes`
+        : `${g.titulo} · ${quando} depois`;
+  const minimo = valorMinimoDe(flow.conditions);
+  // O corte precisa aparecer na lista: é a diferença entre "não está indo"
+  // e "não está indo nestes casos".
+  return minimo ? `${base} · só acima de ${dinheiro.format(minimo)}` : base;
 }
+
+const dinheiro = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
 
 function novaMensagem(event: WhatsappEvent): Flow {
   const g = gatilhoDe(event);
@@ -222,6 +239,7 @@ function novaMensagem(event: WhatsappEvent): Flow {
     body: g.padrao,
     active: false,
     offset_minutes: g.padraoMinutos,
+    conditions: {},
   };
 }
 
@@ -260,7 +278,7 @@ export function WhatsappFlowsCard() {
 
     const { data, error: queryError } = await supabase
       .from("whatsapp_flows")
-      .select("id, event, name, body, active, offset_minutes")
+      .select("id, event, name, body, active, offset_minutes, conditions")
       .eq("workshop_id", id)
       .order("event");
 
@@ -295,6 +313,7 @@ export function WhatsappFlowsCard() {
       body: rascunho.body.trim(),
       active: rascunho.active,
       offset_minutes: rascunho.offset_minutes,
+      conditions: rascunho.conditions ?? {},
       updated_at: new Date().toISOString(),
     };
 
@@ -303,12 +322,12 @@ export function WhatsappFlowsCard() {
           .from("whatsapp_flows")
           .update(payload)
           .eq("id", rascunho.id)
-          .select("id, event, name, body, active, offset_minutes")
+          .select("id, event, name, body, active, offset_minutes, conditions")
           .single()
       : await supabase
           .from("whatsapp_flows")
           .insert(payload)
-          .select("id, event, name, body, active, offset_minutes")
+          .select("id, event, name, body, active, offset_minutes, conditions")
           .single();
 
     if (resposta.error) {
@@ -573,6 +592,48 @@ export function WhatsappFlowsCard() {
                   </div>
                 </div>
               )}
+
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Só enviar acima de
+                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    <span className="text-sm text-muted">R$</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="10"
+                      placeholder="sem limite"
+                      aria-label="Valor mínimo da ordem"
+                      value={valorMinimoDe(rascunho.conditions) ?? ""}
+                      onChange={(ev) => {
+                        const n = Number(ev.target.value);
+                        setRascunho({
+                          ...rascunho,
+                          conditions: comValorMinimo(
+                            rascunho.conditions,
+                            Number.isFinite(n) && n > 0 ? n : null
+                          ),
+                        });
+                      }}
+                      className="w-32 rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                    />
+                  </div>
+                  <p className="text-xs text-muted">
+                    {valorMinimoDe(rascunho.conditions)
+                      ? "Ordens abaixo disso não recebem esta mensagem."
+                      : "Em branco, vai para todas as ordens."}
+                  </p>
+                </div>
+                {outrasCondicoes(rascunho.conditions).length > 0 && (
+                  <p className="mt-2 text-xs text-muted">
+                    Esta mensagem tem outras regras gravadas que esta tela não
+                    edita ({outrasCondicoes(rascunho.conditions).join(", ")}).
+                    Elas continuam valendo.
+                  </p>
+                )}
+              </div>
 
               <label className="block text-xs font-semibold uppercase tracking-wide text-muted">
                 Mensagem
