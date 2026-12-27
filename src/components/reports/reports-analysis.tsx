@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { CaretDown, CaretUp } from "@phosphor-icons/react";
 import {
   analyzeReports,
+  porAtendimentos,
   porQuantidade,
   type ClientTally,
   type ServiceTally,
@@ -14,7 +15,42 @@ import { formatCurrency } from "@/lib/utils/format";
 /** Quantas linhas aparecem antes de "Ver todos". */
 const PREVIA = 8;
 
-type OrdemServico = "receita" | "quantidade";
+type Ordem = "receita" | "quantidade";
+
+function BotaoDeOrdem({
+  ordem,
+  onChange,
+  rotuloQuantidade,
+}: {
+  ordem: Ordem;
+  onChange: (ordem: Ordem) => void;
+  rotuloQuantidade: string;
+}) {
+  return (
+    <div className="flex shrink-0 rounded-md border border-border p-0.5">
+      {(
+        [
+          ["receita", "Por receita"],
+          ["quantidade", rotuloQuantidade],
+        ] as const
+      ).map(([valor, rotulo]) => (
+        <button
+          key={valor}
+          type="button"
+          onClick={() => onChange(valor)}
+          aria-pressed={ordem === valor}
+          className={`rounded px-2 py-1 text-[11px] font-semibold transition-colors ${
+            ordem === valor
+              ? "bg-primary text-white"
+              : "text-muted hover:text-foreground"
+          }`}
+        >
+          {rotulo}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function Linha({
   posicao,
@@ -130,13 +166,17 @@ function VerTodos({
 
 export function ReportsAnalysis({ rows }: { rows: ReportTransactionRow[] }) {
   const analise = useMemo(() => analyzeReports(rows), [rows]);
-  const [ordem, setOrdem] = useState<OrdemServico>("receita");
+  const [ordem, setOrdem] = useState<Ordem>("receita");
+  const [ordemClientes, setOrdemClientes] = useState<Ordem>("receita");
   const [todosServicos, setTodosServicos] = useState(false);
   const [todosClientes, setTodosClientes] = useState(false);
 
   const servicos: ServiceTally[] =
     ordem === "receita" ? analise.servicos : porQuantidade(analise.servicos);
-  const clientes: ClientTally[] = analise.clientes;
+  const clientes: ClientTally[] =
+    ordemClientes === "receita"
+      ? analise.clientes
+      : porAtendimentos(analise.clientes);
 
   const servicosVisiveis = todosServicos ? servicos : servicos.slice(0, PREVIA);
   const clientesVisiveis = todosClientes ? clientes : clientes.slice(0, PREVIA);
@@ -144,7 +184,8 @@ export function ReportsAnalysis({ rows }: { rows: ReportTransactionRow[] }) {
   // A barra compara com o primeiro da lista, que é o mais alto na ordem atual.
   const maiorReceitaServico = servicos[0]?.receita ?? 0;
   const maiorQuantidade = Math.max(...servicos.map((s) => s.quantidade), 0);
-  const maiorGastoCliente = clientes[0]?.receita ?? 0;
+  const maiorGastoCliente = Math.max(...clientes.map((c) => c.receita), 0);
+  const maiorAtendimentos = Math.max(...clientes.map((c) => c.atendimentos), 0);
 
   const totalDeServicosFeitos = servicos.reduce((t, s) => t + s.quantidade, 0);
 
@@ -158,28 +199,11 @@ export function ReportsAnalysis({ rows }: { rows: ReportTransactionRow[] }) {
         vazio={servicos.length === 0}
         total={servicos.length}
         acao={
-          <div className="flex shrink-0 rounded-md border border-border p-0.5">
-            {(
-              [
-                ["receita", "Por receita"],
-                ["quantidade", "Por quantidade"],
-              ] as const
-            ).map(([valor, rotulo]) => (
-              <button
-                key={valor}
-                type="button"
-                onClick={() => setOrdem(valor)}
-                aria-pressed={ordem === valor}
-                className={`rounded px-2 py-1 text-[11px] font-semibold transition-colors ${
-                  ordem === valor
-                    ? "bg-primary text-white"
-                    : "text-muted hover:text-foreground"
-                }`}
-              >
-                {rotulo}
-              </button>
-            ))}
-          </div>
+          <BotaoDeOrdem
+            ordem={ordem}
+            onChange={setOrdem}
+            rotuloQuantidade="Por quantidade"
+          />
         }
       >
         {servicosVisiveis.map((servico, indice) => (
@@ -210,9 +234,20 @@ export function ReportsAnalysis({ rows }: { rows: ReportTransactionRow[] }) {
 
       <Cartao
         titulo="Clientes"
-        descricao="Quem mais gastou na oficina"
+        descricao={
+          ordemClientes === "receita"
+            ? "Quem mais gastou na oficina"
+            : "Quem mais apareceu na oficina"
+        }
         vazio={clientes.length === 0}
         total={clientes.length}
+        acao={
+          <BotaoDeOrdem
+            ordem={ordemClientes}
+            onChange={setOrdemClientes}
+            rotuloQuantidade="Por visitas"
+          />
+        }
       >
         {clientesVisiveis.map((cliente, indice) => (
           <Linha
@@ -222,7 +257,13 @@ export function ReportsAnalysis({ rows }: { rows: ReportTransactionRow[] }) {
             detalhe={`${cliente.atendimentos}x`}
             valor={formatCurrency(cliente.receita)}
             fatia={
-              maiorGastoCliente > 0 ? cliente.receita / maiorGastoCliente : 0
+              ordemClientes === "receita"
+                ? maiorGastoCliente > 0
+                  ? cliente.receita / maiorGastoCliente
+                  : 0
+                : maiorAtendimentos > 0
+                  ? cliente.atendimentos / maiorAtendimentos
+                  : 0
             }
           />
         ))}

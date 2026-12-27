@@ -99,3 +99,11 @@ export function porQuantidade(servicos: ServiceTally[]): ServiceTally[] {
     (a, b) => b.quantidade - a.quantidade || a.name.localeCompare(b.name, "pt-BR")
   );
 }
+
+/** Os clientes por número de visitas: quem mais aparece, não quem mais gasta. */
+export function porAtendimentos(clientes: ClientTally[]): ClientTally[] {
+  return [...clientes].sort(
+    (a, b) =>
+      b.atendimentos - a.atendimentos || a.name.localeCompare(b.name, "pt-BR")
+  );
+}

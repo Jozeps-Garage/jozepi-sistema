@@ -142,3 +142,21 @@ test("sem receita nenhuma, devolve listas vazias e zero", () => {
   assert.equal(r.receitaTotal, 0);
   assert.equal(r.receitaSemServico, 0);
 });
+
+test("porAtendimentos ordena por visitas, não por gasto", async () => {
+  const { porAtendimentos } = await import("../src/lib/reports/analysis.ts");
+  const { clientes } = analyzeReports([
+    receita("a", "c1", "Gastador", 5000),
+    receita("b", "c2", "Assíduo", 100),
+    receita("c", "c2", "Assíduo", 100),
+    receita("d", "c2", "Assíduo", 100),
+  ]);
+
+  assert.deepEqual(clientes.map((c) => c.name), ["Gastador", "Assíduo"]);
+  assert.deepEqual(
+    porAtendimentos(clientes).map((c) => c.name),
+    ["Assíduo", "Gastador"]
+  );
+  // não mexe na lista recebida
+  assert.deepEqual(clientes.map((c) => c.name), ["Gastador", "Assíduo"]);
+});
