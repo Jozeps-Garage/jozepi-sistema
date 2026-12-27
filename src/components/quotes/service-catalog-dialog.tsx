@@ -150,11 +150,16 @@ export function SelectedCatalogItems({
           <p className="px-3 py-4 text-center text-xs text-muted">{emptyText}</p>
         ) : (
           <table className="w-full table-fixed">
+            {/* A coluna do remover era 5% da largura — 17px numa tela de
+                celular, menos que o próprio botão, e a tabela inteira vazava
+                9px para fora do card, cortando a lixeira. Largura fixa nela e
+                nas duas do meio; o nome fica com o que sobrar, que é muito
+                mais no computador. */}
             <colgroup>
-              <col className="w-1/2" />
-              <col className="w-1/5" />
-              <col className="w-1/4" />
-              <col className="w-[5%]" />
+              <col />
+              <col className="w-[4.5rem]" />
+              <col className="w-[5.5rem]" />
+              <col className="w-10" />
             </colgroup>
             <thead>
               <tr className="border-b border-border text-left">
@@ -202,10 +207,11 @@ export function SelectedCatalogItems({
                     <button
                       type="button"
                       onClick={() => onRemove(item.serviceId)}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger sm:h-6 sm:w-6"
                       aria-label={`Remover ${item.name}`}
                     >
-                      <Trash size={12} weight={ICON_WEIGHT} />
+                      <Trash size={14} weight={ICON_WEIGHT} className="sm:hidden" />
+                      <Trash size={12} weight={ICON_WEIGHT} className="hidden sm:block" />
                     </button>
                   </td>
                 </tr>
@@ -402,7 +408,7 @@ export function ServiceCatalogDialog({
         aria-modal="true"
         aria-labelledby="service-catalog-title"
         onClick={(event) => event.stopPropagation()}
-        className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-card shadow-card-hover"
+        className="flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-card shadow-card-hover"
       >
         <div className="shrink-0 px-4 pt-3">
           <h2

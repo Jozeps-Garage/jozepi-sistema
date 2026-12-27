@@ -10,6 +10,10 @@ import {
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import {
+  isBodyScrollLocked,
+  subscribeBodyScrollLock,
+} from "@/lib/utils/body-scroll-lock";
 import { fetchClients, fetchServices } from "@/lib/agenda/queries";
 import type { AgendaService } from "@/lib/agenda/types";
 import type { Client } from "@/types/client";
@@ -48,6 +52,14 @@ export function QuickActionsFab({ workshopId }: { workshopId: string }) {
   const [fabBurst, setFabBurst] = useState(0);
   const [fabPressing, setFabPressing] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  // As folhas são de vidro translúcido: sem isto o botão aparecia através do
+  // painel, pousado em cima dos campos do formulário aberto.
+  const [dialogoAberto, setDialogoAberto] = useState(false);
+
+  useEffect(() => {
+    setDialogoAberto(isBodyScrollLocked());
+    return subscribeBodyScrollLock(setDialogoAberto);
+  }, []);
 
   const loadLookups = useCallback(async () => {
     const [clientsRes, servicesRes] = await Promise.all([
@@ -86,8 +98,10 @@ export function QuickActionsFab({ workshopId }: { workshopId: string }) {
         aria-label={menuOpen ? "Fechar" : "Adicionar"}
         aria-expanded={menuOpen}
         className={`tap-press fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] right-5 z-50 flex h-16 w-16 items-center justify-center overflow-visible rounded-full bg-primary text-white shadow-card-hover ring-4 ring-background md:bottom-8 md:right-8 ${
-          fabBurst === 0 ? "fab-pop" : fabPressing ? "fab-press" : ""
-        }`}
+          dialogoAberto ? "pointer-events-none opacity-0" : ""
+        } ${fabBurst === 0 ? "fab-pop" : fabPressing ? "fab-press" : ""}`}
+        aria-hidden={dialogoAberto}
+        tabIndex={dialogoAberto ? -1 : undefined}
       >
         {fabBurst > 0 ? (
           <span

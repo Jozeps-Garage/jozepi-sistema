@@ -2445,7 +2445,7 @@ export function AgendaCalendar() {
         )}
 
         <aside
-          className={`fixed inset-x-0 bottom-0 z-50 max-h-[88vh] overflow-y-auto rounded-t-3xl border border-border bg-card shadow-2xl md:static md:z-auto md:max-h-none md:translate-y-0 md:overflow-visible md:rounded-lg md:shadow-card md:pointer-events-auto md:visible ${
+          className={`fixed inset-x-0 bottom-0 z-50 max-h-[88dvh] overflow-y-auto rounded-t-3xl border border-border bg-card shadow-2xl md:static md:z-auto md:max-h-none md:translate-y-0 md:overflow-visible md:rounded-lg md:shadow-card md:pointer-events-auto md:visible ${
             dayDrawerMotion ? "transition-transform duration-300" : ""
           } ${
             dayDrawerOpen

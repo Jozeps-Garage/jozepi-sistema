@@ -8,12 +8,15 @@ import {
   ClipboardText,
   CurrencyDollar,
   Package,
+  DotsThreeOutline,
   SquaresFour,
   UsersThree,
   Wrench,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { BottomSheet } from "@/components/mobile/bottom-sheet";
 import { UserMenu } from "./user-menu";
 import { JozepsLogo } from "@/components/ui/jozeps-logo";
 
@@ -63,6 +66,18 @@ const navigation: {
   { name: "Relatórios", href: "/relatorios", icon: ChartBar },
 ];
 
+/**
+ * Quem fica na barra de baixo do celular.
+ *
+ * Os oito itens não cabem: cada um precisa de ~76px para o rótulo não cortar,
+ * o que dá 664px numa tela de 375px. A barra virava um rolável horizontal sem
+ * nada indicando isso, e metade das páginas ficava escondida à direita — era
+ * preciso arrastar a barra de lado para achar o Financeiro. Quatro mais
+ * "Mais" cabem repartindo a largura, e o resto sai da adivinhação e vira uma
+ * lista com nome e ícone.
+ */
+const MOBILE_PRIMARY_HREFS = ["/", "/agenda", "/clientes", "/financeiro"];
+
 interface SidebarProps {
   expanded: boolean;
   onToggle: () => void;
@@ -79,6 +94,27 @@ export function Sidebar({
   avatarUrl,
 }: SidebarProps) {
   const pathname = usePathname();
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  // Navegar fecha a folha: ela vive fora do fluxo da página, e o Next troca a
+  // tela por baixo sem desmontar a barra.
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [pathname]);
+
+  function isCurrent(href: string) {
+    return href === "/" ? pathname === "/" : pathname.startsWith(href);
+  }
+
+  const primaryNavigation = navigation.filter((item) =>
+    MOBILE_PRIMARY_HREFS.includes(item.href)
+  );
+  const secondaryNavigation = navigation.filter(
+    (item) => !MOBILE_PRIMARY_HREFS.includes(item.href)
+  );
+  const secondaryActive = secondaryNavigation.find((item) =>
+    isCurrent(item.href)
+  );
 
   return (
     <>
@@ -168,33 +204,94 @@ export function Sidebar({
       </aside>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-sidebar/95 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-2 shadow-card backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-sidebar/95 px-2 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-2 shadow-card backdrop-blur md:hidden"
         aria-label="Navegação principal"
       >
-        <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {navigation.map((item) => {
-            const isActive =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
+        {/* Sem largura mínima e sem rolagem: os cinco repartem a tela, então
+            nada escapa para fora por mais estreito que seja o aparelho. */}
+        <div className="flex gap-1">
+          {primaryNavigation.map((item) => {
+            const isActive = isCurrent(item.href);
 
             return (
               <Link
                 key={item.name}
                 href={item.href}
-                className={`flex min-h-14 min-w-[4.75rem] flex-1 flex-col items-center justify-center rounded-lg px-2 text-[11px] font-semibold transition-colors ${
+                aria-current={isActive ? "page" : undefined}
+                className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-lg px-1 text-[11px] font-semibold transition-colors ${
                   isActive
                     ? "border-t-2 border-premium bg-sidebar-active text-white shadow-card"
                     : "text-white/65 hover:bg-sidebar-hover hover:text-white"
                 }`}
               >
                 <SidebarNavIcon icon={item.icon} isActive={isActive} />
-                <span className="mt-1 max-w-[4.25rem] truncate">{item.name}</span>
+                <span className="mt-1 w-full truncate text-center">
+                  {item.name}
+                </span>
+              </Link>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            aria-expanded={moreOpen}
+            aria-label={`Mais páginas${
+              secondaryActive ? `: ${secondaryActive.name}` : ""
+            }`}
+            className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-lg px-1 text-[11px] font-semibold transition-colors ${
+              secondaryActive
+                ? "border-t-2 border-premium bg-sidebar-active text-white shadow-card"
+                : "text-white/65 hover:bg-sidebar-hover hover:text-white"
+            }`}
+          >
+            <SidebarNavIcon
+              icon={secondaryActive?.icon ?? DotsThreeOutline}
+              isActive={Boolean(secondaryActive)}
+            />
+            {/* Estando numa página de dentro, o botão mostra o nome dela: sem
+                isso não há como saber onde se está pelo rodapé. */}
+            <span className="mt-1 w-full truncate text-center">
+              {secondaryActive?.name ?? "Mais"}
+            </span>
+          </button>
+        </div>
+      </nav>
+
+      <BottomSheet
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        title="Mais páginas"
+        description="O que não coube na barra de baixo"
+      >
+        <div className="grid grid-cols-2 gap-3 pb-2">
+          {secondaryNavigation.map((item) => {
+            const isActive = isCurrent(item.href);
+
+            return (
+              <Link
+                key={item.name}
+                href={item.href}
+                onClick={() => setMoreOpen(false)}
+                aria-current={isActive ? "page" : undefined}
+                className={`tap-press flex min-h-24 flex-col items-center justify-center gap-2 rounded-lg border p-4 text-sm font-semibold transition-colors ${
+                  isActive
+                    ? "border-premium bg-sidebar text-white"
+                    : "border-border bg-card text-foreground hover:border-premium/40"
+                }`}
+              >
+                <item.icon
+                  size={26}
+                  weight="light"
+                  className={isActive ? "text-white" : "text-muted"}
+                  aria-hidden
+                />
+                <span className="w-full truncate text-center">{item.name}</span>
               </Link>
             );
           })}
         </div>
-      </nav>
+      </BottomSheet>
     </>
   );
 }

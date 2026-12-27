@@ -1804,7 +1804,7 @@ export function ProductsPage() {
               onSubmit={handleSaveProduct}
               onClick={(event) => event.stopPropagation()}
               autoComplete="off"
-              className={`flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border bg-card shadow-card-hover ${
+              className={`flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border bg-card shadow-card-hover ${
                 formClosing ? "product-form-card-exit" : "product-form-card-enter"
               }`}
             >

@@ -122,7 +122,7 @@ function VehicleEditorModal({
       />
       <form
         onSubmit={handleSubmit}
-        className={`relative z-[131] max-h-[82vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card shadow-card p-4 shadow-2xl sm:p-5 ${
+        className={`relative z-[131] max-h-[82dvh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card shadow-card p-4 shadow-2xl sm:p-5 ${
           closing ? "client-vehicle-card-exit" : "client-vehicle-card-enter"
         }`}
       >
@@ -343,7 +343,7 @@ export function ClientFormModal({
         className="absolute inset-0 bg-foreground/40 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card shadow-card p-6 shadow-xl">
+      <div className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card shadow-card p-6 shadow-xl">
         <div className="mb-6 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-foreground">
             {isEditing ? "Editar cliente" : "Novo cliente"}

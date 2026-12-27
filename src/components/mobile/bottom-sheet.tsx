@@ -68,7 +68,7 @@ export function BottomSheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="sheet-panel glass-panel relative flex max-h-[92vh] w-full max-w-lg flex-col rounded-t-3xl border-t border-white/50 shadow-2xl"
+        className="sheet-panel glass-panel relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl border-t border-white/50 shadow-2xl"
       >
         <div className="flex justify-center pt-3">
           <span className="h-1.5 w-11 rounded-full bg-muted/30" />
@@ -91,7 +91,9 @@ export function BottomSheet({
             <X size={18} weight="bold" aria-hidden />
           </button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+        {/* overscroll-contain: sem isso, chegar ao fim da folha entrega a
+            rolagem para a página atrás e a tela parece brigar com o dedo. */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           {children}
         </div>
       </div>

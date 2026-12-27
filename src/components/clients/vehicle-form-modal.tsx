@@ -104,7 +104,7 @@ export function VehicleFormModal({
       />
       <form
         onSubmit={handleSubmit}
-        className={`relative z-[101] max-h-[82vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card shadow-card p-4 shadow-2xl sm:p-5 ${
+        className={`relative z-[101] max-h-[82dvh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card shadow-card p-4 shadow-2xl sm:p-5 ${
           closing ? "vehicle-modal-card-exit" : "vehicle-modal-card-enter"
         }`}
       >

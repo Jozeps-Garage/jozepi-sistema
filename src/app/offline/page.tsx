@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 export default function OfflinePage() {
   return (
     <main
-      className="flex min-h-screen flex-col items-center justify-center gap-6 px-8 text-center"
+      className="flex min-h-dvh flex-col items-center justify-center gap-6 px-8 text-center"
       style={{ background: "var(--background)" }}
     >
       <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-sidebar text-2xl font-bold tracking-wide text-premium">

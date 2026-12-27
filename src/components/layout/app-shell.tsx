@@ -38,8 +38,13 @@ export function AppShell({
     }; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; samesite=lax`;
   }
 
+  // dvh, e não vh: no iPhone 100vh conta a barra de endereço como se não
+  // existisse, então a página nasce mais alta que a área visível. O pb do
+  // `main` abre espaço para a barra de baixo (~77px) somada à faixa do botão
+  // de início — os 96px fixos de antes ficavam curtos e ela cobria o fim de
+  // toda página.
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-dvh bg-background">
       <Sidebar
         expanded={expanded}
         onToggle={toggleSidebar}
@@ -48,7 +53,7 @@ export function AppShell({
         avatarUrl={avatarUrl}
       />
       <main
-        className={`pb-24 transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:pb-0 ${
+        className={`pb-[calc(env(safe-area-inset-bottom)+6.5rem)] transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:pb-0 ${
           expanded ? "md:pl-64" : "md:pl-20"
         }`}
       >

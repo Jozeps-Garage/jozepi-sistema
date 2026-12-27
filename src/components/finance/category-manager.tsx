@@ -97,7 +97,7 @@ export function CategoryManagerDialog({
         aria-modal="true"
         aria-labelledby="category-manager-title"
         onClick={(event) => event.stopPropagation()}
-        className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-lg border border-border bg-card p-5 shadow-card-hover sm:p-6"
+        className="flex max-h-[80dvh] w-full max-w-lg flex-col rounded-lg border border-border bg-card p-5 shadow-card-hover sm:p-6"
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">

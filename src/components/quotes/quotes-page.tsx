@@ -1005,7 +1005,7 @@ export function QuotesPage() {
               aria-labelledby="quote-form-title"
               onSubmit={(event) => void handleSaveQuote(event)}
               onClick={(event) => event.stopPropagation()}
-              className={`flex min-h-[min(34rem,92vh)] max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-border bg-card shadow-card-hover ${
+              className={`flex min-h-[min(34rem,92dvh)] max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-border bg-card shadow-card-hover ${
                 formClosing ? "quote-form-card-exit" : "quote-form-card-enter"
               }`}
             >
