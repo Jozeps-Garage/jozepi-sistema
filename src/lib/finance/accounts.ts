@@ -112,3 +112,79 @@ export async function saveFinancialAccount(
   if (error || !data) throw new Error(error?.message ?? "Não foi possível criar a conta.");
   return normalizeAccount(data as Record<string, unknown>);
 }
+
+/**
+ * O que depende de uma conta antes de apagá-la.
+ *
+ * Não é detalhe de implementação: no banco, `financial_transactions.account_id`
+ * é `ON DELETE SET NULL`, então apagar a conta **não apaga o lançamento** — ele
+ * fica sem conta nenhuma, somem do saldo de qualquer conta e viram um buraco
+ * silencioso. Já `financial_transfers` é `ON DELETE RESTRICT`: o banco recusa a
+ * exclusão com um erro cru. Por isso a tela pergunta antes, em vez de tentar e
+ * ver no que dá.
+ */
+export async function countAccountUsage(
+  supabase: SupabaseClient,
+  workshopId: string,
+  accountId: string
+) {
+  const [lancamentos, saidas, entradas] = await Promise.all([
+    supabase
+      .from("financial_transactions")
+      .select("id", { count: "exact", head: true })
+      .eq("workshop_id", workshopId)
+      .eq("account_id", accountId),
+    supabase
+      .from("financial_transfers")
+      .select("id", { count: "exact", head: true })
+      .eq("workshop_id", workshopId)
+      .eq("from_account_id", accountId),
+    supabase
+      .from("financial_transfers")
+      .select("id", { count: "exact", head: true })
+      .eq("workshop_id", workshopId)
+      .eq("to_account_id", accountId),
+  ]);
+
+  const erro = lancamentos.error ?? saidas.error ?? entradas.error;
+  if (erro) throw new Error(erro.message);
+
+  return {
+    transactions: lancamentos.count ?? 0,
+    transfers: (saidas.count ?? 0) + (entradas.count ?? 0),
+  };
+}
+
+/** Leva os lançamentos de uma conta para outra, antes de apagar a primeira. */
+export async function moveAccountTransactions(
+  supabase: SupabaseClient,
+  workshopId: string,
+  fromAccountId: string,
+  toAccountId: string
+) {
+  if (fromAccountId === toAccountId) {
+    throw new Error("Escolha uma conta diferente para receber os lançamentos.");
+  }
+
+  const { error } = await supabase
+    .from("financial_transactions")
+    .update({ account_id: toAccountId, updated_at: new Date().toISOString() })
+    .eq("workshop_id", workshopId)
+    .eq("account_id", fromAccountId);
+
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteFinancialAccount(
+  supabase: SupabaseClient,
+  workshopId: string,
+  accountId: string
+) {
+  const { error } = await supabase
+    .from("financial_accounts")
+    .delete()
+    .eq("id", accountId)
+    .eq("workshop_id", workshopId);
+
+  if (error) throw new Error(error.message);
+}

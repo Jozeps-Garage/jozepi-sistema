@@ -112,6 +112,16 @@ import {
 } from "@/lib/finance/categories";
 import { resolveDefaultCashflowIds } from "@/lib/finance/transactions";
 import {
+  countAccountUsage,
+  deleteFinancialAccount,
+  moveAccountTransactions,
+} from "@/lib/finance/accounts";
+import {
+  fixedCostExpenseSource,
+  fixedCostMonthAmount,
+  getLastLaunchedEstimatedAmount,
+} from "@/lib/finance/fixed-cost-amount";
+import {
   FIXED_COST_CATEGORY_NAME,
   type FinancialAccount,
   type FinancialCategory,
@@ -905,10 +915,6 @@ function normalizeFixedCost(row: Record<string, unknown>): FixedCost {
   };
 }
 
-function fixedCostExpenseSource(costId: string, yearMonth: string) {
-  return `fixed_cost:${costId}:${yearMonth}`;
-}
-
 /** Violação de índice único no Postgres. */
 function isDuplicateRowError(error: { code?: string; message?: string } | null) {
   if (!error) return false;
@@ -973,23 +979,6 @@ function getPendingEstimatedLaunch(
   }
 
   return null;
-}
-
-function getLastLaunchedEstimatedAmount(
-  cost: FixedCost,
-  bySource: Map<string, FinancialTransaction>
-) {
-  const prefix = `fixed_cost:${cost.id}:`;
-  let latestKey = "";
-  let latestAmount = 0;
-
-  bySource.forEach((tx, source) => {
-    if (!source.startsWith(prefix) || source <= latestKey) return;
-    latestKey = source;
-    latestAmount = toCurrencyNumber(tx.amount);
-  });
-
-  return latestAmount;
 }
 
 function formatMoneyInput(value: number) {
@@ -5670,24 +5659,29 @@ export function FinancePage() {
     [transactions]
   );
   const currentMonthSourceKey = yearMonthKey(today.getFullYear(), today.getMonth());
-  const fixedMonthlyTotal = activeFixedCosts.reduce((total, cost) => {
-    if (cost.kind === "estimated") {
-      const launched = fixedCostTransactionsBySource.get(
-        fixedCostExpenseSource(cost.id, currentMonthSourceKey)
-      );
-      return (
-        total +
-        (launched
-          ? toCurrencyNumber(launched.amount)
-          : toCurrencyNumber(cost.amount))
-      );
-    }
-    return total + toCurrencyNumber(cost.amount);
-  }, 0);
+  const fixedMonthlyTotal = activeFixedCosts.reduce(
+    (total, cost) =>
+      total +
+      fixedCostMonthAmount(cost, fixedCostTransactionsBySource, currentMonthSourceKey),
+    0
+  );
   const monthlyServiceCount = reportOrders.filter((order) => {
     const orderDate = getOrderDate(order);
     return orderDate ? isDateInRange(orderDate, currentMonthRange) : false;
   }).length;
+  /**
+   * Quanto do custo fixo cada serviço do mês precisa cobrir.
+   *
+   * O cartão aqui dizia "Custo por serviço" e dividia **todas** as despesas do
+   * mês pelos serviços, ao lado de um "Total mensal" que só tem custo fixo.
+   * Lado a lado, lia-se como se o custo fixo de R$ 1.194,91 custasse R$ 374,69
+   * por serviço — número que na verdade vinha dos R$ 11.615,30 de despesa
+   * total, compra de equipamento inclusive. Para formar preço, o que importa
+   * nesta aba é o custo fixo; a despesa cheia continua logo abaixo, dizendo o
+   * que é.
+   */
+  const fixedCostPerService =
+    monthlyServiceCount > 0 ? fixedMonthlyTotal / monthlyServiceCount : 0;
   const costPerService =
     monthlyServiceCount > 0 ? monthExpenseTotal / monthlyServiceCount : 0;
 
@@ -6605,7 +6599,7 @@ export function FinancePage() {
     }
 
     const lastAmount = getLastLaunchedEstimatedAmount(
-      cost,
+      cost.id,
       fixedCostTransactionsBySource
     );
     const draft =
@@ -7003,6 +6997,37 @@ export function FinancePage() {
         is_default: account.id === accountId,
       }))
     );
+  }
+
+  async function handleCountAccountUsage(accountId: string) {
+    if (!workshopId) return { transactions: 0, transfers: 0 };
+    return countAccountUsage(supabase, workshopId, accountId);
+  }
+
+  /**
+   * Apagar a conta, levando antes os lançamentos dela para outra.
+   *
+   * A ordem importa: a coluna `account_id` é `ON DELETE SET NULL`, então
+   * apagar primeiro deixaria os lançamentos sem conta nenhuma, fora do saldo
+   * de todas elas e sem como reatribuir pela tela.
+   */
+  async function handleDeleteAccount(accountId: string, moveToAccountId: string | null) {
+    if (!workshopId) return;
+    if (moveToAccountId) {
+      await moveAccountTransactions(supabase, workshopId, accountId, moveToAccountId);
+    }
+    await deleteFinancialAccount(supabase, workshopId, accountId);
+    setAccounts((prev) => prev.filter((account) => account.id !== accountId));
+    if (selectedAccountId === accountId) setSelectedAccountId(null);
+    // O saldo sai dos lançamentos em memória: sem isto a tela seguiria
+    // mostrando o dinheiro na conta que acabou de deixar de existir.
+    if (moveToAccountId) {
+      setTransactions((prev) =>
+        prev.map((tx) =>
+          tx.account_id === accountId ? { ...tx, account_id: moveToAccountId } : tx
+        )
+      );
+    }
   }
 
   async function handleToggleAccount(account: FinancialAccount) {
@@ -7824,14 +7849,21 @@ export function FinancePage() {
                 </div>
                 <div className="rounded-lg border border-border bg-card shadow-card px-4 py-3 shadow-card">
                   <p className="text-xs font-semibold uppercase tracking-widest text-muted">
-                    Custo por serviço
+                    Custo fixo por serviço
                   </p>
                   <p className="mt-1 text-xl font-bold text-danger">
-                    {formatCurrency(costPerService)}
+                    {formatCurrency(fixedCostPerService)}
                   </p>
                   <p className="mt-1 text-xs font-semibold text-muted">
-                    {monthlyServiceCount}{" "}
+                    O total mensal dividido por {monthlyServiceCount}{" "}
                     {monthlyServiceCount === 1 ? "serviço" : "serviços"} no mês
+                  </p>
+                  <p className="mt-2 border-t border-border pt-2 text-xs text-muted">
+                    Com todas as despesas do mês:{" "}
+                    <strong className="font-semibold text-foreground">
+                      {formatCurrency(costPerService)}
+                    </strong>{" "}
+                    por serviço
                   </p>
                 </div>
               </div>
@@ -7992,7 +8024,7 @@ export function FinancePage() {
                         today
                       );
                       const lastLaunched = getLastLaunchedEstimatedAmount(
-                        cost,
+                        cost.id,
                         fixedCostTransactionsBySource
                       );
                       const launchedThisMonth = fixedCostTransactionsBySource.get(
@@ -8139,6 +8171,8 @@ export function FinancePage() {
                 onSaveAccount={handleSaveAccount}
                 onSetDefault={handleSetDefaultAccount}
                 onToggleActive={handleToggleAccount}
+                onCountUsage={handleCountAccountUsage}
+                onDeleteAccount={handleDeleteAccount}
                 onOpenTransfer={() => {
                   setTransferError(null);
                   setShowTransfer(true);

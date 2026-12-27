@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, PencilSimple, Plus, Star } from "@phosphor-icons/react";
+import { ArrowLeft, PencilSimple, Plus, Star, Trash } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import {
   type FinancialAccount,
   type FinancialAccountType,
 } from "@/lib/finance/types";
+import { defaultAccountId } from "@/lib/finance/accounts";
 import { formatCurrency } from "@/lib/utils/format";
 import { formatMoneyInput } from "@/lib/utils/money";
 
@@ -85,6 +86,8 @@ export function AccountsPanel({
   onSetDefault,
   onToggleActive,
   onOpenTransfer,
+  onCountUsage,
+  onDeleteAccount,
 }: {
   accounts: FinancialAccount[];
   balances: Record<string, number>;
@@ -100,7 +103,86 @@ export function AccountsPanel({
   onSetDefault: (accountId: string) => Promise<void>;
   onToggleActive: (account: FinancialAccount) => Promise<void>;
   onOpenTransfer: () => void;
+  onCountUsage: (accountId: string) => Promise<{
+    transactions: number;
+    transfers: number;
+  }>;
+  onDeleteAccount: (
+    accountId: string,
+    moveToAccountId: string | null
+  ) => Promise<void>;
 }) {
+  // Quem realmente recebe um lançamento sem conta escolhida: a padrão, se
+  // estiver ativa, senão a primeira ativa. Mesma regra do resto do financeiro.
+  const contaPadraoEfetiva = defaultAccountId(accounts);
+  // Padrão guardada numa conta desativada: nada quebra, mas o lançamento vai
+  // para outro lugar e em lugar nenhum isso era dito.
+  const padraoGuardadaInativa = accounts.find(
+    (account) => account.is_default && !account.active
+  );
+
+  /** A conta que está para ser apagada, com o que depende dela. */
+  const [exclusao, setExclusao] = useState<{
+    account: FinancialAccount;
+    usage: { transactions: number; transfers: number } | null;
+    destino: string;
+    erro: string | null;
+    apagando: boolean;
+  } | null>(null);
+
+  async function abrirExclusao(account: FinancialAccount) {
+    setExclusao({ account, usage: null, destino: "", erro: null, apagando: false });
+    try {
+      const usage = await onCountUsage(account.id);
+      setExclusao((atual) =>
+        atual && atual.account.id === account.id ? { ...atual, usage } : atual
+      );
+    } catch (erro) {
+      setExclusao((atual) =>
+        atual && atual.account.id === account.id
+          ? {
+              ...atual,
+              erro:
+                erro instanceof Error
+                  ? erro.message
+                  : "Não foi possível conferir o que depende desta conta.",
+            }
+          : atual
+      );
+    }
+  }
+
+  async function confirmarExclusao() {
+    if (!exclusao || !exclusao.usage) return;
+    const precisaMover = exclusao.usage.transactions > 0;
+    if (precisaMover && !exclusao.destino) {
+      setExclusao({ ...exclusao, erro: "Escolha para onde vão os lançamentos." });
+      return;
+    }
+
+    setExclusao({ ...exclusao, erro: null, apagando: true });
+    try {
+      await onDeleteAccount(
+        exclusao.account.id,
+        precisaMover ? exclusao.destino : null
+      );
+      setExclusao(null);
+    } catch (erro) {
+      setExclusao((atual) =>
+        atual
+          ? {
+              ...atual,
+              apagando: false,
+              erro:
+                erro instanceof Error
+                  ? erro.message
+                  : "Não foi possível excluir a conta.",
+            }
+          : atual
+      );
+    }
+  }
+
   const [showForm, setShowForm] = useState(false);
   /** Preenchido: editando essa conta. Vazio: cadastrando uma nova. */
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -350,6 +432,14 @@ export function AccountsPanel({
         <p className="label-caps text-muted">Saldo total</p>
         <p className="mt-1 currency-display text-foreground">{formatCurrency(activeTotal)}</p>
         <p className="mt-1 text-xs text-muted">Soma das contas ativas</p>
+        {padraoGuardadaInativa && (
+          <p className="mt-3 rounded-md border border-premium/30 bg-premium/5 px-3 py-2 text-xs text-foreground">
+            <strong className="font-semibold">{padraoGuardadaInativa.name}</strong>{" "}
+            está marcada como conta padrão, mas foi desativada: o saldo dela fica
+            de fora da soma acima e o que não tem conta escolhida vai para a
+            primeira conta ativa. Reative-a ou aponte a estrela para outra conta.
+          </p>
+        )}
       </div>
 
       {showForm && (
@@ -418,7 +508,11 @@ export function AccountsPanel({
                 >
                   <p className="truncate text-sm font-semibold text-foreground">
                     {account.name}
-                    {account.is_default ? (
+                    {/* O selo segue quem recebe lançamento de verdade, não a
+                        coluna is_default. Uma conta inativa marcada como padrão
+                        é ignorada no lançamento, e o selo nela escondia qual
+                        conta estava mesmo recebendo. */}
+                    {account.id === contaPadraoEfetiva ? (
                       <span className="ml-2 rounded-full bg-premium/15 px-2 py-0.5 text-[10px] font-bold text-premium">
                         Padrão
                       </span>
@@ -456,6 +550,15 @@ export function AccountsPanel({
                     >
                       <PencilSimple size={16} weight={ICON_WEIGHT} />
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => void abrirExclusao(account)}
+                      className="rounded-lg p-2 text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                      title={`Excluir ${account.name}`}
+                      aria-label={`Excluir ${account.name}`}
+                    >
+                      <Trash size={16} weight={ICON_WEIGHT} />
+                    </button>
                     <Button
                       type="button"
                       variant="secondary"
@@ -471,6 +574,115 @@ export function AccountsPanel({
           </ul>
         )}
       </div>
+
+      {exclusao && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Excluir ${exclusao.account.name}`}
+            className="w-full max-w-md rounded-lg border border-border bg-card p-5 shadow-2xl"
+          >
+            <h3 className="text-sm font-semibold text-foreground">
+              Excluir {exclusao.account.name}
+            </h3>
+
+            {!exclusao.usage && !exclusao.erro && (
+              <p className="mt-3 text-sm text-muted">
+                Conferindo o que depende desta conta...
+              </p>
+            )}
+
+            {exclusao.usage && exclusao.usage.transfers > 0 && (
+              <p className="mt-3 rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-foreground">
+                Esta conta aparece em{" "}
+                <strong className="font-semibold">
+                  {exclusao.usage.transfers}{" "}
+                  {exclusao.usage.transfers === 1
+                    ? "transferência"
+                    : "transferências"}
+                </strong>
+                . Apagá-la deixaria esse histórico sem uma das pontas, então
+                não dá para excluir. Desative a conta: ela some da soma do saldo
+                e das escolhas, e o histórico fica de pé.
+              </p>
+            )}
+
+            {exclusao.usage &&
+              exclusao.usage.transfers === 0 &&
+              exclusao.usage.transactions > 0 && (
+                <>
+                  <p className="mt-3 text-sm text-foreground">
+                    Tem{" "}
+                    <strong className="font-semibold">
+                      {exclusao.usage.transactions}{" "}
+                      {exclusao.usage.transactions === 1
+                        ? "lançamento"
+                        : "lançamentos"}
+                    </strong>{" "}
+                    nesta conta. Eles não serão apagados: escolha para qual
+                    conta vão antes de excluir.
+                  </p>
+                  <label className="mt-4 block text-xs font-semibold uppercase tracking-widest text-muted">
+                    Mover os lançamentos para
+                    <select
+                      value={exclusao.destino}
+                      onChange={(event) =>
+                        setExclusao({ ...exclusao, destino: event.target.value })
+                      }
+                      className="mt-1 w-full rounded-md border border-border bg-input px-3 py-2 text-sm font-normal normal-case tracking-normal text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                    >
+                      <option value="">Escolha uma conta...</option>
+                      {accounts
+                        .filter((item) => item.id !== exclusao.account.id)
+                        .map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name}
+                            {item.active ? "" : " (inativa)"}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                </>
+              )}
+
+            {exclusao.usage &&
+              exclusao.usage.transfers === 0 &&
+              exclusao.usage.transactions === 0 && (
+                <p className="mt-3 text-sm text-foreground">
+                  Nenhum lançamento depende desta conta. Pode excluir sem perder
+                  nada.
+                </p>
+              )}
+
+            {exclusao.erro && (
+              <p className="mt-3 text-sm text-danger">{exclusao.erro}</p>
+            )}
+
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setExclusao(null)}
+                disabled={exclusao.apagando}
+              >
+                Cancelar
+              </Button>
+              {exclusao.usage && exclusao.usage.transfers === 0 && (
+                <Button
+                  type="button"
+                  onClick={() => void confirmarExclusao()}
+                  disabled={exclusao.apagando}
+                  loading={exclusao.apagando}
+                  className="bg-danger text-white hover:opacity-90"
+                >
+                  Excluir conta
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
