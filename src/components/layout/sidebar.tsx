@@ -2,7 +2,6 @@
 
 import type { Icon } from "@phosphor-icons/react";
 import {
-  Brain,
   CalendarBlank,
   CaretLeft,
   ChartBar,
@@ -62,7 +61,6 @@ const navigation: {
   { name: "Produtos", href: "/produtos", icon: Package },
   { name: "Financeiro", href: "/financeiro", icon: CurrencyDollar },
   { name: "Relatórios", href: "/relatorios", icon: ChartBar },
-  { name: "Gestores", href: "/gestores", icon: Brain },
 ];
 
 interface SidebarProps {

@@ -7,7 +7,7 @@ import {
   buildNotaPrompt,
   mapearParaFormulario,
   type NotaLida,
-} from "../src/lib/agents/nota.ts";
+} from "../src/lib/ia/nota.ts";
 
 const HOJE = "2026-12-07";
 

@@ -3,7 +3,7 @@ import {
   agentModel,
   createAnthropicClient,
   type Anthropic,
-} from "@/lib/agents/anthropic";
+} from "@/lib/ia/anthropic";
 import type { DiscountType } from "@/lib/finance/discount";
 import { formatMoneyInput } from "@/lib/utils/money";
 

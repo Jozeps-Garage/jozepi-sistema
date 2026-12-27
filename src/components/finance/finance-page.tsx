@@ -49,7 +49,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { LerNotaComIa } from "@/components/finance/ler-nota-com-ia";
-import type { SugestaoDespesa } from "@/lib/agents/nota";
+import type { SugestaoDespesa } from "@/lib/ia/nota";
 import { ConfirmPaidDialog, TransferDialog } from "@/components/finance/cashflow-dialogs";
 import { AccountsPanel, type AccountStatementLine } from "@/components/finance/accounts-panel";
 import { CategoryManagerDialog } from "@/components/finance/category-manager";

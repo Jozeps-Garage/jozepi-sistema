@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { hasAnthropicKey } from "@/lib/agents/anthropic";
-import { lerNota, mapearParaFormulario, type EntradaDaNota } from "@/lib/agents/nota";
+import { hasAnthropicKey } from "@/lib/ia/anthropic";
+import { lerNota, mapearParaFormulario, type EntradaDaNota } from "@/lib/ia/nota";
 import { createClient } from "@/lib/supabase/server";
 import {
   DEFAULT_TIME_ZONE,

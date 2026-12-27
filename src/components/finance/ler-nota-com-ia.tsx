@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Camera, Paperclip, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
-import type { SugestaoDespesa } from "@/lib/agents/nota";
+import type { SugestaoDespesa } from "@/lib/ia/nota";
 
 /**
  * Avisa aqui em vez de deixar a Vercel devolver um 413 sem explicação: ela
