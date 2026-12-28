@@ -13,9 +13,11 @@ import {
   aplicar as aplicarSugestao,
   completarSozinho,
   sugerir,
+  tituloDaLista,
   type Candidato,
   type Sugestao,
 } from "@/lib/agenda/sugestoes";
+import { formatCurrency } from "@/lib/utils/format";
 import { vehicleName } from "@/lib/vehicles/format";
 import type { Client } from "@/types/client";
 
@@ -91,7 +93,16 @@ export function AgendaDitado({
   const cadastro = useMemo(
     () => ({
       clientes: clients.map(
-        (c): Candidato => ({ id: c.id, nome: c.name, tipo: "cliente" })
+        (c): Candidato => ({
+          id: c.id,
+          nome: c.name,
+          tipo: "cliente",
+          // A segunda linha serve para separar dois clientes de mesmo nome.
+          detalhe:
+            (c.vehicles ?? []).map((v) => vehicleName(v)).join(", ") ||
+            c.phone ||
+            "sem carro cadastrado",
+        })
       ),
       veiculos: clients.flatMap((c) =>
         (c.vehicles ?? []).map(
@@ -100,20 +111,33 @@ export function AgendaDitado({
             nome: vehicleName(v),
             tipo: "veiculo",
             donoId: c.id,
+            detalhe: v.plate ?? "sem placa",
           })
         )
       ),
       servicos: services
         .filter((s) => s.active)
-        .map((s): Candidato => ({ id: s.id, nome: s.name, tipo: "servico" })),
+        .map(
+          (s): Candidato => ({
+            id: s.id,
+            nome: s.name,
+            tipo: "servico",
+            detalhe: s.duration_minutes ? `${s.duration_minutes} min` : undefined,
+            // O preço à direita é o que decide entre dois polimentos.
+            valor: formatCurrency(Number(s.price) || 0),
+          })
+        ),
     }),
     [clients, services]
   );
 
-  const sugestoes = useMemo(
+  const achadas = useMemo(
     () => (listaAberta ? sugerir(frase, cadastro) : []),
     [frase, cadastro, listaAberta]
   );
+  /** Mostra as primeiras e diz quantas existem: é o que avisa quando vale
+      escrever mais uma letra em vez de rolar a lista. */
+  const sugestoes = achadas.slice(0, 6);
   const fantasma = completarSozinho(frase, sugestoes);
 
   // A frase passa da largura do campo e ele rola; o cinza atrás tem de rolar
@@ -334,34 +358,80 @@ export function AgendaDitado({
           />
 
           {sugestoes.length > 0 && (
-            <ul className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-lg border border-border bg-card shadow-2xl">
-              {sugestoes.map((s, i) => (
-                <li key={`${s.tipo}:${s.id}`}>
-                  <button
-                    type="button"
-                    // onMouseDown, não onClick: o blur do campo fecharia a
-                    // lista antes de o clique chegar.
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      pegarSugestao(s);
-                    }}
-                    onMouseEnter={() => setEscolhida(i)}
-                    className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors ${
-                      i === escolhida ? "bg-background" : ""
-                    }`}
-                  >
-                    <span className="truncate text-foreground">{s.nome}</span>
-                    <span className="shrink-0 text-xs text-muted">
-                      {s.tipo === "cliente"
-                        ? "cliente"
-                        : s.tipo === "veiculo"
-                          ? "carro"
-                          : "serviço"}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            /* O desenho segue o do app que ele usa: cabeçalho dizendo o que
+               está sendo oferecido e quantos existem, cada linha com o nome,
+               uma segunda linha que desempata e o número à direita — e a
+               legenda das teclas no rodapé, que ensina sem precisar de aviso. */
+            <div className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-lg border border-border bg-card shadow-2xl">
+              <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-2">
+                <span className="text-xs font-medium text-muted">
+                  {tituloDaLista(frase)}
+                </span>
+                <span className="shrink-0 text-xs text-muted">
+                  {achadas.length === 1 ? "1 opção" : `${achadas.length} opções`}
+                </span>
+              </div>
+
+              <ul>
+                {sugestoes.map((s, i) => (
+                  <li key={`${s.tipo}:${s.id}`}>
+                    <button
+                      type="button"
+                      // onMouseDown, não onClick: o blur do campo fecharia a
+                      // lista antes de o clique chegar.
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        pegarSugestao(s);
+                      }}
+                      onMouseEnter={() => setEscolhida(i)}
+                      className={`flex w-full items-start justify-between gap-3 px-3 py-2 text-left transition-colors ${
+                        i === escolhida ? "bg-primary/5" : ""
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={`block truncate text-sm font-medium ${
+                            i === escolhida ? "text-primary" : "text-foreground"
+                          }`}
+                        >
+                          {s.nome}
+                        </span>
+                        <span className="block truncate text-xs text-muted">
+                          {s.tipo === "cliente"
+                            ? "cliente"
+                            : s.tipo === "veiculo"
+                              ? "carro"
+                              : "serviço"}
+                          {s.detalhe ? ` · ${s.detalhe}` : ""}
+                        </span>
+                      </span>
+                      {s.valor && (
+                        <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
+                          {s.valor}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-[11px] text-muted">
+                <span>
+                  <kbd className="font-sans font-semibold">↑↓</kbd> Navegar
+                </span>
+                <span>
+                  <kbd className="font-sans font-semibold">Enter</kbd> Selecionar
+                </span>
+                {fantasma && (
+                  <span>
+                    <kbd className="font-sans font-semibold">Tab</kbd> Completar
+                  </span>
+                )}
+                <span>
+                  <kbd className="font-sans font-semibold">Esc</kbd> Fechar
+                </span>
+              </div>
+            </div>
           )}
         </div>
 

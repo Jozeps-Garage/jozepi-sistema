@@ -21,6 +21,10 @@ export interface Candidato {
   tipo: TipoDeSugestao;
   /** Só para veículo: de quem é, para só sugerir os do cliente da frase. */
   donoId?: string;
+  /** Segunda linha da opção: placa do carro, categoria do serviço. */
+  detalhe?: string;
+  /** O número à direita, que é o preço no caso do serviço. */
+  valor?: string;
 }
 
 export interface Sugestao extends Candidato {
@@ -71,8 +75,8 @@ export function clienteDaFrase(
 /**
  * As sugestões para o que está sendo digitado agora.
  *
- * Termo vazio não sugere nada: uma lista inteira aberta sozinha atrapalha
- * mais do que ajuda, e ele costuma saber o nome que vai escrever.
+ * Menos de duas letras não sugere nada: uma lista inteira aberta sozinha
+ * atrapalha mais do que ajuda, e ele costuma saber o nome que vai escrever.
  */
 export function sugerir(
   frase: string,
@@ -80,8 +84,7 @@ export function sugerir(
     clientes: readonly Candidato[];
     veiculos: readonly Candidato[];
     servicos: readonly Candidato[];
-  },
-  limite = 6
+  }
 ): Sugestao[] {
   const pedaco = pedacoAtual(frase);
   const alvo = normalizar(pedaco.termo);
@@ -119,7 +122,16 @@ export function sugerir(
   achados.sort(
     (a, b) => a.peso - b.peso || a.nome.localeCompare(b.nome, "pt-BR")
   );
-  return achados.slice(0, limite);
+  // Devolve todas: a tela mostra as primeiras e diz quantas existem ao todo,
+  // que é o que avisa quando vale escrever mais uma letra.
+  return achados;
+}
+
+/** O rótulo do que está sendo oferecido agora, para o cabeçalho da lista. */
+export function tituloDaLista(frase: string) {
+  return pedacoAtual(frase).indice === 0
+    ? "Clientes encontrados"
+    : "Serviços e carros encontrados";
 }
 
 /**
