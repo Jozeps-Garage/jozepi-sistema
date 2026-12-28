@@ -287,7 +287,7 @@ export function CompanyInfoCard() {
       <div className="mt-5 flex justify-end">
         <Button
           type="submit"
-          variant="success"
+          variant="primary"
           loading={saving}
           disabled={loading || saving}
           className="w-full sm:w-auto"

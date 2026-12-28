@@ -125,7 +125,7 @@ const CATALOG_KIND_LABEL: Record<CatalogKind, string> = {
 };
 
 const CATALOG_KIND_BADGE: Record<CatalogKind, string> = {
-  coating: "bg-premium/10 text-premium",
+  coating: "bg-premium/10 text-premium-ink",
   stage: "bg-primary/10 text-primary",
   servico: "bg-background text-muted",
 };
@@ -145,7 +145,7 @@ function CatalogTypeBadge({ kind }: { kind: CatalogKind }) {
   return (
     <span
       className={cn(
-        "inline-flex rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide",
+        "inline-flex rounded px-1.5 py-0.5 text-[12px] font-medium ",
         CATALOG_KIND_BADGE[kind]
       )}
     >
@@ -838,7 +838,7 @@ export function ServicesPage() {
           </div>
         </div>
         <Button
-          variant="success"
+          variant="primary"
           onClick={() => openCreateForm()}
           className="w-full shrink-0 sm:w-auto"
         >
@@ -869,7 +869,7 @@ export function ServicesPage() {
           </p>
           {typeFilter === "all" && !searchTerm.trim() && (
             <Button
-              variant="success"
+              variant="primary"
               className="mt-4 w-full sm:w-auto"
               onClick={() => openCreateForm()}
             >
@@ -982,7 +982,7 @@ export function ServicesPage() {
             </Button>
             <Button
               type="submit"
-              variant="success"
+              variant="primary"
               loading={saving}
               className="w-full sm:w-auto"
             >
@@ -1080,7 +1080,7 @@ export function ServicesPage() {
                             <Button type="button" variant="secondary" onClick={closeForm} className="w-full sm:w-auto">
                               Cancelar
                             </Button>
-                            <Button type="submit" variant="success" disabled={saving} className="w-full sm:w-auto">
+                            <Button type="submit" variant="primary" disabled={saving} className="w-full sm:w-auto">
                               {saving ? "Salvando…" : "Salvar alterações"}
                             </Button>
                           </div>
@@ -1109,7 +1109,7 @@ export function ServicesPage() {
                       </h3>
                       <span
                         className={cn(
-                          "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                          "rounded-full px-2 py-0.5 text-[12px] font-semibold",
                           row.active
                             ? "bg-success/10 text-success"
                             : "bg-muted/15 text-muted"
@@ -1142,7 +1142,7 @@ export function ServicesPage() {
                       <button
                         type="button"
                         onClick={() => openEditForm(service)}
-                        className="whitespace-nowrap text-[11px] leading-tight text-muted underline-offset-2 transition-colors hover:text-foreground hover:underline"
+                        className="whitespace-nowrap text-[12px] leading-tight text-muted underline-offset-2 transition-colors hover:text-foreground hover:underline"
                         title="O que entra neste serviço"
                       >
                         {productCostByService[row.id] === undefined ? (
@@ -1172,7 +1172,7 @@ export function ServicesPage() {
                       onClick={() => {
                         if (service) handleBookService(service.id);
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-success/30 bg-success/10 px-2.5 py-1.5 text-[11px] font-semibold text-success transition-colors hover:bg-success/20"
+                      className="inline-flex items-center gap-1 rounded-lg border border-success/30 bg-success/10 px-2.5 py-1.5 text-[12px] font-semibold text-success transition-colors hover:bg-success/20"
                       title="Agendar"
                       aria-label={`Agendar ${row.name}`}
                     >

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f5f4f0;
+  --background: #f7f6f3;
   --foreground: #1a1a1a;
   --sidebar: #1a2744;
   --sidebar-hover: #ffffff14;
@@ -11,13 +11,16 @@
   --primary-hover: #111b33;
   --accent: #1a2744;
   --premium: #c9a84c;
+  /* O dourado da marca em letra sobre fundo claro não se lê; este é o mesmo
+     tom, escuro o bastante. O outro fica para bordas e para o menu. */
+  --premium-ink: #85660f;
   --card: #ffffff;
-  --border: #e8e6e1;
-  --muted: #6b6560;
+  --border: #e6e3dc;
+  --muted: #66625b;
   --input-bg: #faf9f7;
-  --success: #059669;
-  --warning: #d97706;
-  --danger: #dc2626;
+  --success: #047857;
+  --warning: #b45309;
+  --danger: #c0271d;
   --shadow-card: 0 1px 2px rgba(26, 26, 26, 0.03), 0 6px 20px rgba(107, 101, 96, 0.05);
   --shadow-card-hover: 0 2px 4px rgba(26, 26, 26, 0.04), 0 12px 32px rgba(107, 101, 96, 0.08);
 }
@@ -33,6 +36,7 @@
   --color-primary-hover: var(--primary-hover);
   --color-accent: var(--accent);
   --color-premium: var(--premium);
+  --color-premium-ink: var(--premium-ink);
   --color-card: var(--card);
   --color-border: var(--border);
   --color-muted: var(--muted);
@@ -42,6 +46,10 @@
   --color-danger: var(--danger);
   --shadow-card: var(--shadow-card);
   --shadow-card-hover: var(--shadow-card-hover);
+  /* O texto miúdo é o mais usado do app e o mais difícil de ler no celular:
+     um ponto a mais aqui alcança todas as telas de uma vez. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-brand: var(--font-rajdhani);
@@ -56,8 +64,7 @@ body {
 h1,
 h2,
 h3 {
-  font-family: var(--font-brand), var(--font-sans), system-ui, sans-serif;
-  letter-spacing: 0.04em;
+  letter-spacing: -0.01em;
 }
 
 .font-brand {
@@ -65,17 +72,16 @@ h3 {
 }
 
 .page-title {
-  font-family: var(--font-brand), var(--font-sans), system-ui, sans-serif;
-  font-size: 1.875rem;
-  font-weight: 300;
-  letter-spacing: 0.04em;
+  font-size: 1.625rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--foreground);
   line-height: 1.2;
 }
 
 @media (min-width: 640px) {
   .page-title {
-    font-size: 2.25rem;
+    font-size: 1.875rem;
   }
 }
 
@@ -88,10 +94,8 @@ h3 {
 
 .label-caps {
   display: block;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
   color: var(--muted);
 }
 
@@ -163,7 +167,7 @@ h3 {
 
 .icon-chip-premium {
   background: color-mix(in srgb, var(--premium) 14%, transparent);
-  color: color-mix(in srgb, var(--premium) 88%, var(--foreground));
+  color: var(--premium-ink);
 }
 
 .badge-premium {
@@ -171,7 +175,7 @@ h3 {
   align-items: center;
   border-radius: 9999px;
   background: color-mix(in srgb, var(--premium) 12%, transparent);
-  color: color-mix(in srgb, var(--premium) 90%, var(--foreground));
+  color: var(--premium-ink);
   backdrop-filter: blur(4px);
 }
 

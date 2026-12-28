@@ -353,7 +353,7 @@ export function NfseDialog({
           {!invoice && (
             <Button
               type="submit"
-              variant="success"
+              variant="primary"
               loading={sending}
               disabled={documentMissing}
               className="w-full sm:w-auto"

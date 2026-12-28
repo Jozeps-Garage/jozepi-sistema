@@ -1901,7 +1901,7 @@ function DateRangeFilter({
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors ${
           value.granularity === "all"
             ? "text-foreground/70 hover:bg-background hover:text-foreground"
-            : "bg-premium/10 text-premium"
+            : "bg-premium/10 text-premium-ink"
         }`}
       >
         <CalendarBlank size={16} weight={FINANCE_ICON_WEIGHT} aria-hidden />
@@ -2130,7 +2130,7 @@ function InlineFilterButton({
         onClick={handleToggle}
         className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
           open || activeCount > 0
-            ? "border-premium/40 bg-premium/10 text-premium"
+            ? "border-premium/40 bg-premium/10 text-premium-ink"
             : "border-border/80 bg-card text-foreground/70 hover:bg-background hover:text-foreground"
         }`}
         aria-label={
@@ -2145,7 +2145,7 @@ function InlineFilterButton({
       >
         <Funnel size={16} weight={FINANCE_ICON_WEIGHT} aria-hidden />
         {activeCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-premium px-1 text-[9px] font-bold leading-none text-white ring-2 ring-card">
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-premium px-1 text-[12px] font-bold leading-none text-white ring-2 ring-card">
             {activeCount}
           </span>
         )}
@@ -2318,7 +2318,7 @@ const PAYMENT_STATUS_OPTIONS: {
   {
     value: "parcial",
     label: "Parcial",
-    className: "bg-premium/10 text-premium hover:bg-premium hover:text-white",
+    className: "bg-premium/10 text-premium-ink hover:bg-premium hover:text-white",
     icon: CircleHalf,
   },
   {
@@ -2487,7 +2487,7 @@ function PaymentStatusSelect({
         aria-expanded={open}
         aria-label="Alterar status de pagamento"
         title="Alterar status de pagamento"
-        className={`inline-flex h-8 w-full min-w-0 items-center justify-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition-colors ${display.className}`}
+        className={`inline-flex h-8 w-full min-w-0 items-center justify-center gap-1 rounded-full px-2.5 text-[12px] font-bold transition-colors ${display.className}`}
       >
         <DisplayIcon size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
         {display.label}
@@ -2513,7 +2513,7 @@ function PaymentStatusSelect({
                   onChange(option.value);
                   setOpen(false);
                 }}
-                className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[11px] font-bold transition-colors ${
+                className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[12px] font-bold transition-colors ${
                   selected
                     ? option.className.split(" hover:")[0]
                     : "text-foreground hover:bg-background"
@@ -3096,11 +3096,11 @@ function TransactionList({
                     {displayTitle}
                   </p>
                   <span
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold ${
                       entry.kind === "automatic"
                         ? "bg-success/10 text-success"
                         : entry.kind === "fixed" && !nested
-                          ? "bg-premium/10 text-premium"
+                          ? "bg-premium/10 text-premium-ink"
                           : "bg-primary/10 text-primary"
                     }`}
                   >
@@ -3169,7 +3169,7 @@ function TransactionList({
                       onChange={(status) => onChangePaymentStatus?.(entry, status)}
                     />
                   ) : (
-                    <span className="inline-flex h-8 items-center gap-1 rounded-full bg-success/10 px-2.5 text-[11px] font-bold text-success">
+                    <span className="inline-flex h-8 items-center gap-1 rounded-full bg-success/10 px-2.5 text-[12px] font-bold text-success">
                       <CheckCircle size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
                       Pago
                     </span>
@@ -3346,7 +3346,7 @@ function TransactionList({
                   key={`header-${row.key}`}
                   className="border-b border-border bg-background/60 px-3 py-2"
                 >
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-muted capitalize">
+                  <span className="text-[12px] font-bold text-muted capitalize">
                     {row.label}
                   </span>
                 </div>
@@ -3691,7 +3691,7 @@ function ProductPicker({
                 <Plus size={14} weight={FINANCE_ICON_WEIGHT} aria-hidden />
                 {podeCriar ? `Criar “${typed}” como` : "Criar novo produto"}
               </p>
-              <p className="mt-0.5 text-[11px] text-muted">
+              <p className="mt-0.5 text-[12px] text-muted">
                 {typed.length === 0
                   ? "Escreva o nome no campo acima e escolha a categoria."
                   : existe
@@ -3729,7 +3729,7 @@ function ProductPicker({
                   ))}
               </div>
               {createError && (
-                <p className="pt-1.5 text-[11px] font-medium text-danger">
+                <p className="pt-1.5 text-[12px] font-medium text-danger">
                   {createError}
                 </p>
               )}
@@ -3756,7 +3756,7 @@ function ProductPicker({
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
                   {product.name}
                 </span>
-                <span className="shrink-0 text-[11px] font-medium text-muted">
+                <span className="shrink-0 text-[12px] font-medium text-muted">
                   {[
                     product.kind === "liquido" && product.volumeMl
                       ? `${product.volumeMl} ml`
@@ -3851,7 +3851,7 @@ function CreateChoice({
       className="flex flex-col items-center gap-1 rounded-md px-1 py-2 transition-colors hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
     >
       {chip}
-      <span className="text-[10px] font-semibold text-muted">
+      <span className="text-[12px] font-semibold text-muted">
         {loading ? "Criando…" : label}
       </span>
     </button>
@@ -4632,7 +4632,7 @@ function TransactionFormCard({
           >
             Cancelar
           </Button>
-          <Button type="submit" variant="success" loading={loading} className="w-full sm:w-auto">
+          <Button type="submit" variant="primary" loading={loading} className="w-full sm:w-auto">
             <LucidePlus className="h-4 w-4" />
             {buttonLabel}
           </Button>
@@ -7423,7 +7423,7 @@ export function FinancePage() {
                 />
 
                 <section className="rounded-lg border border-border bg-card shadow-card p-5 shadow-card">
-                  <div className="mb-4 flex items-center justify-between gap-3">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <span className="icon-chip h-10 w-10 bg-success/12 text-success">
                         <ChartBar size={20} weight={FINANCE_ICON_WEIGHT} aria-hidden />
@@ -7539,7 +7539,7 @@ export function FinancePage() {
                               {displayName}
                             </p>
                             <span
-                              className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                              className={`rounded-full px-2.5 py-1 text-[12px] font-bold ${
                                 entry.kind === "automatic"
                                   ? "bg-success/10 text-success"
                                   : "bg-primary/10 text-primary"
@@ -7584,7 +7584,7 @@ export function FinancePage() {
                 </div>
                 <Button
                   type="button"
-                  variant="success"
+                  variant="primary"
                   onClick={() => {
                     resetForm("receita");
                     setShowRevenueForm(true);
@@ -7700,7 +7700,7 @@ export function FinancePage() {
                 </div>
                 <Button
                   type="button"
-                  variant="success"
+                  variant="primary"
                   onClick={() => {
                     resetForm("despesa");
                     setShowExpenseForm(true);
@@ -7840,7 +7840,7 @@ export function FinancePage() {
 
               <div className="grid max-w-3xl grid-cols-1 gap-3 md:grid-cols-2">
                 <div className="rounded-lg border border-border bg-card shadow-card px-4 py-3 shadow-card">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-muted">
+                  <p className="text-xs font-semibold text-muted">
                     Total mensal
                   </p>
                   <p className="mt-1 text-xl font-bold text-foreground">
@@ -7848,7 +7848,7 @@ export function FinancePage() {
                   </p>
                 </div>
                 <div className="rounded-lg border border-border bg-card shadow-card px-4 py-3 shadow-card">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-muted">
+                  <p className="text-xs font-semibold text-muted">
                     Custo fixo por serviço
                   </p>
                   <p className="mt-1 text-xl font-bold text-danger">
@@ -7871,7 +7871,7 @@ export function FinancePage() {
               <div className="flex justify-end">
                 <Button
                   type="button"
-                  variant="success"
+                  variant="primary"
                   onClick={() => {
                     setEditingFixedCostId(null);
                     setFixedCostForm(initialFixedCostForm);
@@ -7988,7 +7988,7 @@ export function FinancePage() {
                     </Button>
                     <Button
                       type="submit"
-                      variant="success"
+                      variant="primary"
                       loading={savingFixedCost}
                       className="w-full sm:w-auto"
                     >
@@ -8048,7 +8048,7 @@ export function FinancePage() {
                               {cost.name}
                             </p>
                             {pendingLaunch && (
-                              <span className="rounded-full bg-warning/10 px-2.5 py-1 text-[11px] font-semibold text-warning">
+                              <span className="rounded-full bg-warning/10 px-2.5 py-1 text-[12px] font-semibold text-warning">
                                 A lançar
                               </span>
                             )}
@@ -8103,7 +8103,7 @@ export function FinancePage() {
                                 </span>
                               </button>
                             </div>
-                            <p className="mt-1 text-[11px] text-muted">
+                            <p className="mt-1 text-[12px] text-muted">
                               {pendingLaunch.monthLabel}
                             </p>
                           </div>

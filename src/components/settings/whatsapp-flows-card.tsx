@@ -510,7 +510,7 @@ export function WhatsappFlowsCard() {
                 onChange={(ev) => setRascunho({ ...rascunho, name: ev.target.value })}
               />
 
-              <label className="block text-xs font-semibold uppercase tracking-wide text-muted">
+              <label className="block text-xs font-semibold text-muted">
                 Quando enviar
                 <select
                   value={rascunho.event}
@@ -537,7 +537,7 @@ export function WhatsappFlowsCard() {
 
               {gatilhoDoRascunho.prazo !== "nenhum" && (
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  <p className="text-xs font-semibold text-muted">
                     {gatilhoDoRascunho.prazo === "antes"
                       ? "Quanto tempo antes do horário"
                       : "Quanto tempo depois de finalizar"}
@@ -594,7 +594,7 @@ export function WhatsappFlowsCard() {
               )}
 
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                <p className="text-xs font-semibold text-muted">
                   Só enviar acima de
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -635,7 +635,7 @@ export function WhatsappFlowsCard() {
                 )}
               </div>
 
-              <label className="block text-xs font-semibold uppercase tracking-wide text-muted">
+              <label className="block text-xs font-semibold text-muted">
                 Mensagem
                 <textarea
                   value={rascunho.body}
@@ -664,7 +664,7 @@ export function WhatsappFlowsCard() {
 
               {rascunho.body.trim() && (
                 <div className="rounded-md bg-card px-3 py-2">
-                  <p className="mb-1 text-xs uppercase tracking-wide text-muted">
+                  <p className="mb-1 text-xs text-muted">
                     Como o cliente vê
                   </p>
                   <p className="whitespace-pre-wrap text-sm text-foreground">

@@ -168,7 +168,7 @@ export function ChangePasswordForm({ email }: ChangePasswordFormProps) {
   return (
     <div className="rounded-lg border border-border bg-background p-4 sm:p-5">
       <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-premium/10 text-premium">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-premium/10 text-premium-ink">
           <KeyRound className="h-4 w-4" />
         </span>
         <div>
@@ -241,7 +241,7 @@ export function ChangePasswordForm({ email }: ChangePasswordFormProps) {
           <div className="mt-4 flex justify-end">
             <Button
               type="submit"
-              variant="success"
+              variant="primary"
               loading={checkingCurrent}
               disabled={!canSubmit}
               className="w-full sm:w-auto"
@@ -253,7 +253,7 @@ export function ChangePasswordForm({ email }: ChangePasswordFormProps) {
       ) : (
         <form onSubmit={handleConfirm} className="mt-4">
           <div className="flex items-start gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted">
-            <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-premium" />
+            <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-premium-ink" />
             <span>
               Enviamos um código de confirmação para{" "}
               <span className="font-semibold text-foreground">{email}</span>.
@@ -307,7 +307,7 @@ export function ChangePasswordForm({ email }: ChangePasswordFormProps) {
             </div>
             <Button
               type="submit"
-              variant="success"
+              variant="primary"
               loading={confirming}
               disabled={!code.trim()}
               className="w-full sm:w-auto"

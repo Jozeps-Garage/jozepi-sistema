@@ -134,13 +134,13 @@ export function TimezoneCard() {
         />
 
         <div className="mt-4 rounded-lg border border-border bg-background px-4 py-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">
+          <p className="text-xs font-medium text-muted">
             Horário atual nesta região
           </p>
           <p className="mt-1 text-sm font-semibold text-foreground">
             {currentTimeLabel}
           </p>
-          <p className="mt-1 text-[11px] text-muted">
+          <p className="mt-1 text-[12px] text-muted">
             {region.label}
             {offset ? ` · ${offset}` : ""}
           </p>
@@ -171,7 +171,7 @@ export function TimezoneCard() {
         <div className="mt-5 flex justify-end">
           <Button
             type="submit"
-            variant="success"
+            variant="primary"
             loading={saving}
             disabled={loading || saving}
             className="w-full sm:w-auto"

@@ -110,7 +110,7 @@ export function VehicleFormModal({
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-success">
+            <p className="text-xs font-semibold text-success">
               {client.name}
             </p>
             <h2 className="mt-1 text-lg font-bold text-foreground">
@@ -167,7 +167,7 @@ export function VehicleFormModal({
           </Button>
           <Button
             type="submit"
-            variant="success"
+            variant="primary"
             loading={saving}
             className="w-full sm:w-auto"
           >

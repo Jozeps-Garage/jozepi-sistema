@@ -118,7 +118,7 @@ function MiniStat({
 function TypeBadge({ type }: { type: ReportTransactionType }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${typeBadgeClasses[type]}`}
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-semibold ${typeBadgeClasses[type]}`}
     >
       {typeBadgeLabels[type]}
     </span>
@@ -146,7 +146,7 @@ function SortableColumnHeader({
     <button
       type="button"
       onClick={() => onSort(column)}
-      className={`inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide transition-colors hover:text-foreground ${
+      className={`inline-flex items-center gap-1 text-xs font-semibold transition-colors hover:text-foreground ${
         align === "right" ? "justify-end" : ""
       } ${isActive ? "text-foreground" : "text-muted"}`}
     >
@@ -478,12 +478,12 @@ export function ReportsPage() {
               onClick={handleExportPdf}
               disabled={exportingPdf}
               loading={exportingPdf}
-              className="gap-2"
+              className="flex-1 gap-2 whitespace-nowrap px-3 text-sm sm:flex-none sm:px-4"
             >
               <FilePdf size={18} weight={REPORT_ICON_WEIGHT} aria-hidden />
               Exportar PDF
             </Button>
-            <Button type="button" variant="secondary" onClick={handleExportExcel} className="gap-2">
+            <Button type="button" variant="secondary" onClick={handleExportExcel} className="flex-1 gap-2 whitespace-nowrap px-3 text-sm sm:flex-none sm:px-4">
               <FileXls size={18} weight={REPORT_ICON_WEIGHT} aria-hidden />
               Exportar Excel
             </Button>
@@ -529,7 +529,7 @@ export function ReportsPage() {
               type="button"
               onClick={handleExportClientPdf}
               disabled={exportingPdf}
-              className="flex min-h-11 items-center gap-2.5 rounded-lg border border-premium/30 bg-premium/10 px-4 py-2.5 text-sm font-semibold text-premium transition-colors hover:bg-premium/20 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-11 items-center gap-2.5 rounded-lg border border-premium/30 bg-premium/10 px-4 py-2.5 text-sm font-semibold text-premium-ink transition-colors hover:bg-premium/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <IdentificationCard size={18} weight={REPORT_ICON_WEIGHT} aria-hidden />
               Exportar comprovante completo de {selectedClient.name}
@@ -592,7 +592,7 @@ export function ReportsPage() {
             </button>
             <Button
               type="button"
-              variant="success"
+              variant="primary"
               onClick={handleExportSelectedPdf}
               disabled={exportingPdf}
               loading={exportingPdf}
@@ -649,10 +649,10 @@ export function ReportsPage() {
                 direction={sortDirection}
                 onSort={handleSort}
               />
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <span className="text-xs font-semibold text-muted">
                 Serviço
               </span>
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <span className="text-xs font-semibold text-muted">
                 Categoria
               </span>
               <SortableColumnHeader

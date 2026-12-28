@@ -59,7 +59,7 @@ export function TodoBell({ data }: { data: DashboardData }) {
       hint: "Parados em Não classificado",
       href: "/financeiro",
       icon: Wallet,
-      chip: "bg-premium/15 text-premium",
+      chip: "bg-premium/15 text-premium-ink",
     },
     {
       key: "quotes",
@@ -105,7 +105,7 @@ export function TodoBell({ data }: { data: DashboardData }) {
       >
         <Bell size={18} weight="light" aria-hidden />
         {items.length > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-premium px-1 text-[9px] font-bold leading-none text-white ring-2 ring-background">
+          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-premium px-1 text-[12px] font-bold leading-none text-white ring-2 ring-background">
             {items.length}
           </span>
         )}
@@ -113,7 +113,7 @@ export function TodoBell({ data }: { data: DashboardData }) {
 
       {open && (
         <div className="absolute right-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-card shadow-card-hover">
-          <p className="border-b border-border px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted">
+          <p className="border-b border-border px-4 py-2.5 text-sm font-semibold text-foreground">
             Pendências
           </p>
           {items.length === 0 ? (

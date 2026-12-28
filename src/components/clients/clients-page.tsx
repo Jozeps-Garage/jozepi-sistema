@@ -54,7 +54,7 @@ function ClientStatChip({
         {icon}
       </span>
       <div className="min-w-0">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+        <p className="text-[12px] font-semibold text-muted">
           {label}
         </p>
         <p className="text-sm font-bold leading-tight text-foreground">{value}</p>
@@ -97,7 +97,7 @@ function ClientVehiclesPanel({
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-5">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-muted">
+            <p className="text-xs font-semibold text-muted">
               Veículos cadastrados
             </p>
             <h2 className="mt-1 text-xl font-bold text-foreground">
@@ -163,7 +163,7 @@ function ClientVehiclesPanel({
                         {vehicleName(vehicle)}
                       </p>
                       <p
-                        className={`mt-1 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-widest ${
+                        className={`mt-1 flex items-center gap-1.5 text-sm font-semibold ${
                           vehicle.plate ? "text-primary" : "text-warning"
                         }`}
                       >
@@ -578,7 +578,7 @@ export function ClientsPage() {
         title="Clientes"
         description="Gerencie o cadastro de clientes"
         actions={
-          <Button variant="success" onClick={openCreateModal}>
+          <Button variant="primary" onClick={openCreateModal}>
             <Plus size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
             Adicionar novo cliente
           </Button>
@@ -632,7 +632,7 @@ export function ClientsPage() {
           </p>
           {!search && (
             <Button
-              variant="success"
+              variant="primary"
               className="mt-4"
               onClick={openCreateModal}
             >
@@ -663,13 +663,13 @@ export function ClientsPage() {
                     {plated.slice(0, 2).map((vehicle) => (
                       <span
                         key={vehicle.id}
-                        className="rounded px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-muted ring-1 ring-border"
+                        className="rounded px-1.5 py-0.5 text-[12px] font-bold tracking-wide text-muted ring-1 ring-border"
                       >
                         {vehicle.plate?.trim()}
                       </span>
                     ))}
                     {plated.length > 2 && (
-                      <span className="text-[11px] font-semibold text-muted">
+                      <span className="text-[12px] font-semibold text-muted">
                         +{plated.length - 2}
                       </span>
                     )}
@@ -677,7 +677,7 @@ export function ClientsPage() {
                       <button
                         type="button"
                         onClick={() => openVehiclesPanel(client)}
-                        className="rounded-full bg-warning/12 px-2 py-0.5 text-[10px] font-bold text-warning transition-colors hover:bg-warning/20"
+                        className="rounded-full bg-warning/12 px-2 py-0.5 text-[12px] font-bold text-warning transition-colors hover:bg-warning/20"
                         title="Informar a placa"
                       >
                         {missingPlates === 1
@@ -686,7 +686,7 @@ export function ClientsPage() {
                       </button>
                     )}
                     {client.pre_cadastro && (
-                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[12px] font-bold text-primary">
                         Pré-cadastro
                       </span>
                     )}

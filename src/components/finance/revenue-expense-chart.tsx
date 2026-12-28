@@ -6,7 +6,7 @@ export type MonthChartData = { label: string; revenue: number; expense: number }
 
 // Verde de --success, o mesmo de "Pago" e dos valores de receita na lista.
 // O azul anterior era --primary: cor de marca, não de dinheiro entrando.
-const REVENUE_COLOR = "#059669";
+const REVENUE_COLOR = "#047857";
 const EXPENSE_COLOR = "#e05555";
 const PROFIT_COLOR = "#c9a84c";
 
@@ -165,7 +165,7 @@ export function RevenueExpenseChart({
                 />
               </div>
               <span
-                className={`text-[11px] font-semibold capitalize transition-colors ${
+                className={`text-[12px] font-semibold capitalize transition-colors ${
                   isSelected ? "text-foreground" : "text-muted"
                 }`}
               >
@@ -238,7 +238,7 @@ export function RevenueExpenseChart({
                   onMouseLeave={() => setHoveredIndex(null)}
                 >
                   <span
-                    className={`truncate pb-1 text-center text-[11px] font-semibold capitalize transition-colors ${
+                    className={`truncate pb-1 text-center text-[12px] font-semibold capitalize transition-colors ${
                       hoveredIndex === i ? "text-foreground" : "text-muted"
                     }`}
                   >
@@ -311,12 +311,12 @@ export function RevenueExpenseChart({
       {/* Selected month summary (full chart only) */}
       {!compact && selectedItem && (
         <div className="mt-4 rounded-xl border border-border bg-background px-4 py-3">
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted">
+          <p className="mb-2 text-[12px] font-bold text-muted">
             {selectedItem.label}
           </p>
           <div className="flex flex-wrap gap-6">
             <div>
-              <p className="text-[10px] uppercase tracking-wide text-muted">
+              <p className="text-[12px] text-muted">
                 Receita
               </p>
               <p className="text-sm font-bold text-foreground">
@@ -324,7 +324,7 @@ export function RevenueExpenseChart({
               </p>
             </div>
             <div>
-              <p className="text-[10px] uppercase tracking-wide text-muted">
+              <p className="text-[12px] text-muted">
                 Despesa
               </p>
               <p className="text-sm font-bold text-foreground">
@@ -332,7 +332,7 @@ export function RevenueExpenseChart({
               </p>
             </div>
             <div>
-              <p className="text-[10px] uppercase tracking-wide text-muted">
+              <p className="text-[12px] text-muted">
                 Lucro líquido
               </p>
               <p

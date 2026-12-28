@@ -351,7 +351,7 @@ export function AccountsPanel({
                         {line.description}
                         {line.statusLabel ? (
                           <span
-                            className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            className={`ml-2 rounded-full px-2 py-0.5 text-[12px] font-bold ${
                               line.overdue
                                 ? "bg-danger/10 text-danger"
                                 : "bg-foreground/5 text-muted"
@@ -421,7 +421,7 @@ export function AccountsPanel({
           <Button type="button" variant="secondary" onClick={onOpenTransfer}>
             Transferir
           </Button>
-          <Button type="button" variant="success" onClick={startCreating}>
+          <Button type="button" variant="primary" onClick={startCreating}>
             <Plus size={16} weight={ICON_WEIGHT} aria-hidden />
             Nova conta
           </Button>
@@ -480,7 +480,7 @@ export function AccountsPanel({
             <Button type="button" variant="secondary" onClick={closeForm}>
               Cancelar
             </Button>
-            <Button type="submit" variant="success" loading={saving}>
+            <Button type="submit" variant="primary" loading={saving}>
               {editingId ? "Salvar alterações" : "Salvar conta"}
             </Button>
           </div>
@@ -513,12 +513,12 @@ export function AccountsPanel({
                         é ignorada no lançamento, e o selo nela escondia qual
                         conta estava mesmo recebendo. */}
                     {account.id === contaPadraoEfetiva ? (
-                      <span className="ml-2 rounded-full bg-premium/15 px-2 py-0.5 text-[10px] font-bold text-premium">
+                      <span className="ml-2 rounded-full bg-premium/15 px-2 py-0.5 text-[12px] font-bold text-premium-ink">
                         Padrão
                       </span>
                     ) : null}
                     {!account.active ? (
-                      <span className="ml-2 text-[10px] font-semibold text-muted">Inativa</span>
+                      <span className="ml-2 text-[12px] font-semibold text-muted">Inativa</span>
                     ) : null}
                   </p>
                   <p className="text-xs text-muted">
@@ -534,7 +534,7 @@ export function AccountsPanel({
                       <button
                         type="button"
                         onClick={() => void onSetDefault(account.id)}
-                        className="rounded-lg p-2 text-muted transition-colors hover:bg-background hover:text-premium"
+                        className="rounded-lg p-2 text-muted transition-colors hover:bg-background hover:text-premium-ink"
                         title="Definir como conta padrão"
                         aria-label={`Definir ${account.name} como conta padrão`}
                       >
@@ -623,7 +623,7 @@ export function AccountsPanel({
                     nesta conta. Eles não serão apagados: escolha para qual
                     conta vão antes de excluir.
                   </p>
-                  <label className="mt-4 block text-xs font-semibold uppercase tracking-widest text-muted">
+                  <label className="mt-4 block text-xs font-semibold text-muted">
                     Mover os lançamentos para
                     <select
                       value={exclusao.destino}

@@ -30,7 +30,7 @@ function InfoItem({
 }) {
   return (
     <div className="rounded-lg border border-border bg-background px-4 py-3">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">
+      <p className="text-xs font-medium text-muted">
         {label}
       </p>
       <p className="mt-1 text-sm font-semibold text-foreground">
@@ -265,7 +265,7 @@ export function UserProfileCard({
           </Button>
           <Button
             type="button"
-            variant="success"
+            variant="primary"
             loading={saving}
             onClick={handleSaveProfile}
           >

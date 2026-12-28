@@ -421,7 +421,7 @@ export function AgendaDitado({
                 ))}
               </ul>
 
-              <div className="hidden flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-[11px] text-muted md:flex">
+              <div className="hidden flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-[12px] text-muted md:flex">
                 <span>
                   <kbd className="font-sans font-semibold">↑↓</kbd> Navegar
                 </span>

@@ -136,11 +136,11 @@ export function SelectedCatalogItems({
   return (
     <div>
       <div className="mb-1 flex items-center justify-between gap-2">
-        <p className="label-caps text-[11px]">{label}</p>
+        <p className="label-caps text-[12px]">{label}</p>
         <button
           type="button"
           onClick={onSelect}
-          className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary transition-colors duration-200 hover:bg-primary hover:text-white"
+          className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[12px] font-semibold text-primary transition-colors duration-200 hover:bg-primary hover:text-white"
         >
           <Plus size={11} weight={ICON_WEIGHT} aria-hidden />
           Selecionar
@@ -164,13 +164,13 @@ export function SelectedCatalogItems({
             </colgroup>
             <thead>
               <tr className="border-b border-border text-left">
-                <th className="px-2.5 py-1 text-[9px] font-semibold uppercase tracking-widest text-muted">
+                <th className="px-2.5 py-1 text-[12px] font-semibold text-muted">
                   Serviço
                 </th>
-                <th className="px-1.5 py-1 text-[9px] font-semibold uppercase tracking-widest text-muted">
+                <th className="px-1.5 py-1 text-[12px] font-semibold text-muted">
                   Tipo
                 </th>
-                <th className="px-1.5 py-1 text-right text-[9px] font-semibold uppercase tracking-widest text-muted">
+                <th className="px-1.5 py-1 text-right text-[12px] font-semibold text-muted">
                   Valor
                 </th>
                 <th>
@@ -189,7 +189,7 @@ export function SelectedCatalogItems({
                   </td>
                   <td className="px-1.5 py-1.5">
                     <span
-                      className={`inline-flex rounded-full px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide ${quoteKindBadgeClasses(item.kind)}`}
+                      className={`inline-flex rounded-full px-1.5 py-px text-[12px] font-semibold ${quoteKindBadgeClasses(item.kind)}`}
                     >
                       {QUOTE_KIND_LABEL[item.kind]}
                     </span>
@@ -502,7 +502,7 @@ export function ServiceCatalogDialog({
                               {option.name}
                             </span>
                             <span
-                              className={`hidden w-full justify-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide sm:inline-flex ${quoteKindBadgeClasses(option.kind)}`}
+                              className={`hidden w-full justify-center rounded-full px-2 py-0.5 text-[12px] font-semibold sm:inline-flex ${quoteKindBadgeClasses(option.kind)}`}
                             >
                               {QUOTE_KIND_LABEL[option.kind]}
                             </span>
@@ -551,7 +551,7 @@ export function ServiceCatalogDialog({
             </Button>
             <Button
               type="button"
-              variant="success"
+              variant="primary"
               loading={saving}
               disabled={selectedKeys.length === 0}
               onClick={() => void handleConfirm()}

@@ -281,13 +281,13 @@ export function StockHistoryTab({
                 className="grid items-center gap-4 border-b border-border bg-background/60 px-4 py-3"
                 style={{ gridTemplateColumns: GRADE_HISTORICO }}
               >
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+                <span className="text-xs font-semibold text-muted">
                   Produto
                 </span>
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+                <span className="text-xs font-semibold text-muted">
                   Entrou e saiu
                 </span>
-                <span className="text-right text-xs font-semibold uppercase tracking-wide text-muted">
+                <span className="text-right text-xs font-semibold text-muted">
                   Valor
                 </span>
                 <span className="sr-only">Ações</span>

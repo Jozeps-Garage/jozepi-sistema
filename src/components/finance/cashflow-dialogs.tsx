@@ -97,7 +97,7 @@ export function ConfirmPaidDialog({
           <Button type="button" variant="secondary" onClick={onCancel} disabled={loading}>
             Cancelar
           </Button>
-          <Button type="submit" variant="success" loading={loading}>
+          <Button type="submit" variant="primary" loading={loading}>
             {isExpense ? "Marcar como pago" : "Marcar como recebido"}
           </Button>
         </div>
@@ -216,7 +216,7 @@ export function TransferDialog({
           <Button type="button" variant="secondary" onClick={onCancel} disabled={loading}>
             Cancelar
           </Button>
-          <Button type="submit" variant="success" loading={loading}>
+          <Button type="submit" variant="primary" loading={loading}>
             Transferir
           </Button>
         </div>

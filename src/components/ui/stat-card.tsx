@@ -12,9 +12,9 @@ interface StatCardProps {
 
 const variantStyles = {
   default: "bg-primary/8 text-primary",
-  success: "bg-premium/15 text-premium",
+  success: "bg-premium/15 text-premium-ink",
   warning: "bg-warning/12 text-warning",
-  info: "bg-premium/15 text-premium",
+  info: "bg-premium/15 text-premium-ink",
 };
 
 function StatCardInner({

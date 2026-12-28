@@ -76,7 +76,7 @@ function PhotoSlot({
         >
           <Camera size={20} weight={PHOTO_ICON_WEIGHT} aria-hidden />
           <span className="text-xs">Tirar ou carregar foto</span>
-          <span className="text-[11px] text-muted/70">
+          <span className="text-[12px] text-muted/70">
             Câmera ou galeria
           </span>
         </button>

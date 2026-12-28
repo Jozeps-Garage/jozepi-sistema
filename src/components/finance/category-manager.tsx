@@ -168,7 +168,7 @@ export function CategoryManagerDialog({
                       <>
                         <Button
                           type="button"
-                          variant="success"
+                          variant="primary"
                           onClick={() => void handleRename(category)}
                           loading={savingId === category.id}
                           className="min-h-9 px-3 text-sm"

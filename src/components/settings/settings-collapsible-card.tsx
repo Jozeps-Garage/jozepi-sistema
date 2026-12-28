@@ -29,7 +29,7 @@ export function SettingsCollapsibleCard({
         aria-expanded={open}
         className="flex w-full cursor-pointer items-start gap-4 text-left"
       >
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-premium/10 text-premium">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-premium/10 text-premium-ink">
           {icon}
         </div>
         <div className="min-w-0 flex-1">

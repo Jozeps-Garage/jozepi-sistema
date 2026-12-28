@@ -75,7 +75,7 @@ export function CategoryBarChart({ data }: CategoryBarChartProps) {
                 transition: "height 0.7s cubic-bezier(0.4,0,0.2,1), opacity 0.2s",
               }}
             />
-            <span className="max-w-full truncate text-[10px] font-semibold uppercase tracking-wide text-muted">
+            <span className="max-w-full truncate text-[12px] font-semibold text-muted">
               {item.label}
             </span>
           </div>

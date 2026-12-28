@@ -115,7 +115,7 @@ export function getStatusLabel(status: string) {
 }
 
 export function getStatusClasses(status: string) {
-  if (status === "em_andamento") return "bg-premium/10 text-premium";
+  if (status === "em_andamento") return "bg-premium/10 text-premium-ink";
   return "bg-warning/10 text-warning";
 }
 

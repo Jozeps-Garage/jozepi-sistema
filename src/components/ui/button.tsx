@@ -6,6 +6,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
 }
 
+// `primary` é o botão principal de qualquer tela. `success` fica só para o que
+// quer dizer dinheiro recebido ou pago: verde em todo botão não dizia nada.
 const variants = {
   primary:
     "bg-primary text-white hover:bg-primary-hover focus:ring-primary/30 shadow-card",
@@ -27,8 +29,8 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-3 sm:min-h-0 sm:py-2.5",
-        "text-base font-medium tracking-wide transition-all duration-300 focus:outline-none focus:ring-2 sm:text-sm",
+        "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-3 sm:min-h-0 sm:py-2.5",
+        "text-base font-medium transition-all duration-300 focus:outline-none focus:ring-2 sm:text-sm",
         "disabled:cursor-not-allowed disabled:opacity-50",
         variants[variant],
         className

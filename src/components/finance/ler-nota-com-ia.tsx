@@ -90,7 +90,7 @@ export function LerNotaComIa({
         <button
           type="button"
           onClick={() => setAberto(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-premium/50 bg-premium/5 px-3 py-2 text-xs font-semibold text-premium transition-colors hover:border-premium hover:bg-premium/10"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-premium/50 bg-premium/5 px-3 py-2 text-xs font-semibold text-premium-ink transition-colors hover:border-premium hover:bg-premium/10"
         >
           <Sparkle size={14} weight="fill" aria-hidden />
           Preencher a partir de uma nota

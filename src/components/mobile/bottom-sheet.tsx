@@ -75,7 +75,7 @@ export function BottomSheet({
         </div>
         <header className="flex items-start justify-between gap-3 px-5 pb-3 pt-2">
           <div className="min-w-0">
-            <h2 className="font-brand text-lg font-medium uppercase tracking-wide text-foreground">
+            <h2 className="text-lg font-semibold text-foreground">
               {title}
             </h2>
             {description && (

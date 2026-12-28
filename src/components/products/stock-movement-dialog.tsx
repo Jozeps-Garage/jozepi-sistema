@@ -177,7 +177,7 @@ export function StockMovementDialog({
         <div className="mt-3 flex justify-end">
           <Button
             type="button"
-            variant="success"
+            variant="primary"
             onClick={() => void handleBaixa()}
             loading={saving}
             disabled={item.onHand <= 0}

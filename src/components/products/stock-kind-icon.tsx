@@ -13,7 +13,7 @@ const STOCK_KIND_ICON: Record<StockKind, typeof Drop> = {
 const STOCK_KIND_TONE: Record<StockKind, string> = {
   liquido: "bg-primary/10 text-primary",
   utensilio: "bg-success/10 text-success",
-  patrimonio: "bg-premium/10 text-premium",
+  patrimonio: "bg-premium/10 text-premium-ink",
 };
 
 export function StockKindIcon({ kind, size }: { kind: StockKind; size: number }) {

@@ -49,8 +49,17 @@ import type { Client, ClientFormData } from "@/types/client";
 
 const QUOTE_ICON_WEIGHT = "light" as const;
 const QUOTE_FORM_EXIT_MS = 180;
+/**
+ * Tabela quando cabe, ficha quando não cabe — e quem decide é a largura da
+ * lista, não a da tela, porque o menu lateral aberto também tira espaço.
+ *
+ * No celular as colunas fixas sozinhas passavam da tela e espremiam a do
+ * cliente até sumir: a lista mostrava valores sem dizer de quem eram.
+ */
 const QUOTE_TABLE_COLUMNS =
-  "minmax(0,1.3fr) minmax(0,1.5fr) 6.5rem 7.5rem 6rem 6.5rem 10.5rem";
+  "@4xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_7.5rem_7.5rem_7.5rem_9rem]";
+const QUOTE_ACTION =
+  "flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors disabled:opacity-50 @4xl:h-8 @4xl:w-8";
 const DEFAULT_VALIDITY_DAYS = 15;
 const QUOTE_SELECT =
   "id, workshop_id, client_id, guest_name, guest_contact, status, valid_until, notes, total_amount, adjustment_amount, service_order_id, created_at, updated_at, clients(id, name, phone, email), quote_items(id, quote_id, service_id, name, kind, unit_price, quantity)";
@@ -147,7 +156,7 @@ function QuoteItemsCell({
     <>
       <p
         ref={triggerRef}
-        className="min-w-0 truncate text-sm text-muted"
+        className="order-3 col-span-2 min-w-0 text-sm text-muted @4xl:order-none @4xl:col-span-1 @4xl:truncate"
         aria-describedby={open ? tooltipId : undefined}
         onMouseEnter={() => {
           const rect = triggerRef.current?.getBoundingClientRect();
@@ -804,7 +813,7 @@ export function QuotesPage() {
         title="Orçamentos"
         description="Monte propostas com cliente e serviços, depois converta em agendamento."
         actions={
-          <Button type="button" variant="success" onClick={openCreate}>
+          <Button type="button" variant="primary" onClick={openCreate}>
             <Plus size={16} weight={QUOTE_ICON_WEIGHT} aria-hidden />
             Novo orçamento
           </Button>
@@ -817,18 +826,15 @@ export function QuotesPage() {
         </div>
       )}
 
-      <div className="w-full">
+      {/* Sem overflow-hidden: o menu de status da última linha sai do cartão. */}
+      <div className="@container w-full rounded-[0.875rem] border border-border bg-card shadow-card">
           <div
-            className="grid items-center gap-x-3 border-b border-border px-3 py-3 text-xs font-semibold text-muted"
-            style={{
-              gridTemplateColumns: QUOTE_TABLE_COLUMNS,
-            }}
+            className={`hidden items-center gap-x-4 border-b border-border px-5 py-3 text-xs font-medium text-muted @4xl:grid ${QUOTE_TABLE_COLUMNS}`}
           >
             <span>Cliente</span>
             <span>Itens</span>
-            <span>Total</span>
+            <span className="text-right">Total</span>
             <span>Status</span>
-            <span>Criado</span>
             <span>Validade</span>
             <span className="text-right">Ações</span>
           </div>
@@ -856,22 +862,22 @@ export function QuotesPage() {
             quotes.map((quote) => (
               <article
                 key={quote.id}
-                className="grid items-center gap-x-3 border-b border-border/70 px-3 py-3 transition-colors hover:bg-background/70"
-                style={{
-                  gridTemplateColumns: QUOTE_TABLE_COLUMNS,
-                }}
+                className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-border px-4 py-3.5 transition-colors last:border-b-0 hover:bg-background/60 @4xl:px-5 @4xl:py-3 ${QUOTE_TABLE_COLUMNS}`}
               >
-                <p className="truncate text-sm font-semibold text-foreground">
+                <p className="order-1 text-base font-semibold text-foreground @4xl:order-none @4xl:truncate @4xl:text-sm">
                   {clientName(quote)}
                 </p>
                 <QuoteItemsCell quoteId={quote.id} items={quote.quote_items} />
-                <p className="text-sm font-bold text-foreground">
+                <p className="order-2 text-right text-base font-semibold tabular-nums text-foreground @4xl:order-none @4xl:text-sm">
                   {formatCurrency(Number(quote.total_amount) || 0)}
                 </p>
-                <div className="relative" data-quote-status-menu>
+                <div
+                  className="relative order-5 mt-1 @4xl:order-none @4xl:mt-0"
+                  data-quote-status-menu
+                >
                   {quote.status === "convertido" ? (
                     <span
-                      className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${quoteStatusClasses(quote.status)}`}
+                      className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${quoteStatusClasses(quote.status)}`}
                     >
                       {QUOTE_STATUS_LABEL[quote.status]}
                     </span>
@@ -880,7 +886,7 @@ export function QuotesPage() {
                       <button
                         type="button"
                         onClick={() => toggleStatusMenu(quote.id)}
-                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition-shadow hover:shadow-card sm:min-h-0 sm:py-1 sm:text-xs ${quoteStatusClasses(quote.status)}`}
+                        className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-shadow hover:shadow-card @4xl:min-h-0 ${quoteStatusClasses(quote.status)}`}
                         aria-haspopup="menu"
                         aria-expanded={openStatusId === quote.id}
                         aria-label={`Status do orçamento de ${clientName(quote)}`}
@@ -924,53 +930,55 @@ export function QuotesPage() {
                     </>
                   )}
                 </div>
-                <p className="text-sm text-muted">
-                  {formatDateKey(quote.created_at)}
+                <p className="order-4 col-span-2 text-xs text-muted @4xl:order-none @4xl:col-span-1">
+                  <span className="@4xl:hidden">Vale até </span>
+                  <span className="text-foreground @4xl:block @4xl:text-sm">
+                    {formatDateKey(quote.valid_until)}
+                  </span>
+                  <span className="@4xl:hidden"> · </span>
+                  criado {formatDateKey(quote.created_at)}
                 </p>
-                <p className="text-sm text-muted">
-                  {formatDateKey(quote.valid_until)}
-                </p>
-                <div className="flex justify-end gap-1">
+                <div className="order-6 mt-1 flex justify-end gap-0.5 @4xl:order-none @4xl:mt-0">
                   <button
                     type="button"
                     onClick={() => void handleExportPdf(quote)}
                     disabled={exportingPdfId === quote.id}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
+                    className={`${QUOTE_ACTION} hover:bg-primary/10 hover:text-primary`}
                     title="Baixar orçamento em PDF"
                     aria-label={`Baixar PDF do orçamento de ${clientName(quote)}`}
                   >
-                    <FilePdf size={16} weight={QUOTE_ICON_WEIGHT} />
+                    <FilePdf size={18} weight="regular" />
                   </button>
                   {canConvert(quote.status) && quote.client_id && (
                     <button
                       type="button"
                       onClick={() => handleConvert(quote)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-primary transition-colors hover:bg-primary/10"
+                      className={`${QUOTE_ACTION} hover:bg-primary/10 hover:text-primary`}
                       title="Ir para agendamento"
                       aria-label={`Converter orçamento de ${clientName(quote)}`}
                     >
-                      <CalendarBlank size={16} weight={QUOTE_ICON_WEIGHT} />
+                      <CalendarBlank size={18} weight="regular" />
                     </button>
                   )}
                   {quote.status !== "convertido" && (
                     <button
                       type="button"
                       onClick={() => openEdit(quote)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-primary transition-colors hover:bg-primary/10"
+                      className={`${QUOTE_ACTION} hover:bg-primary/10 hover:text-primary`}
                       title="Editar"
                       aria-label={`Editar orçamento de ${clientName(quote)}`}
                     >
-                      <PencilSimple size={16} weight={QUOTE_ICON_WEIGHT} />
+                      <PencilSimple size={18} weight="regular" />
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setDeleteQuote(quote)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-danger transition-colors hover:bg-danger/10"
+                    className={`${QUOTE_ACTION} hover:bg-danger/10 hover:text-danger`}
                     title="Excluir"
                     aria-label={`Excluir orçamento de ${clientName(quote)}`}
                   >
-                    <Trash size={16} weight={QUOTE_ICON_WEIGHT} />
+                    <Trash size={18} weight="regular" />
                   </button>
                 </div>
               </article>
@@ -1077,7 +1085,7 @@ export function QuotesPage() {
                         Cliente avulso
                       </button>
                     </div>
-                    <p className="mt-1.5 text-[11px] text-muted">
+                    <p className="mt-1.5 text-[12px] text-muted">
                       {clientMode === "guest"
                         ? "Nome e contato só neste orçamento — não cria cadastro no sistema."
                         : "Use um cliente já cadastrado ou crie um cadastro completo."}
@@ -1092,7 +1100,7 @@ export function QuotesPage() {
                         <button
                           type="button"
                           onClick={() => setClientModalOpen(true)}
-                          className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary transition-colors duration-200 hover:bg-primary hover:text-white"
+                          className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-[12px] font-semibold text-primary transition-colors duration-200 hover:bg-primary hover:text-white"
                         >
                           <Plus size={12} weight={QUOTE_ICON_WEIGHT} aria-hidden />
                           Novo cliente
@@ -1189,7 +1197,7 @@ export function QuotesPage() {
                       inputMode="decimal"
                       prefix="R$"
                     />
-                    <p className="mt-1 text-[11px] text-muted">
+                    <p className="mt-1 text-[12px] text-muted">
                       Valor em reais. Use negativo para desconto (ex.: -150,00) ou positivo para acréscimo.
                     </p>
                   </div>
@@ -1240,7 +1248,7 @@ export function QuotesPage() {
                   >
                     Cancelar
                   </Button>
-                  <Button type="submit" variant="success" loading={saving}>
+                  <Button type="submit" variant="primary" loading={saving}>
                     {editingId ? "Atualizar orçamento" : "Salvar orçamento"}
                   </Button>
                 </div>

@@ -240,7 +240,7 @@ function ProductInlineFilterButton({
         onClick={handleToggle}
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
           open
-            ? "border-premium/40 bg-premium/10 text-premium"
+            ? "border-premium/40 bg-premium/10 text-premium-ink"
             : "border-border/80 bg-card text-foreground/70 hover:bg-background hover:text-foreground"
         }`}
         aria-label="Abrir filtros de produtos"
@@ -471,7 +471,7 @@ function ProductCostDisplay({
         {formatCurrency(unitCost)}
       </p>
       {stockValue !== null && stock.onHand !== 1 && (
-        <p className="mt-0.5 text-[11px] font-medium text-muted">
+        <p className="mt-0.5 text-[12px] font-medium text-muted">
           {formatCurrency(stockValue)} em estoque
         </p>
       )}
@@ -502,7 +502,7 @@ function SortableColumnHeader({
     <button
       type="button"
       onClick={() => onSort(column)}
-      className={`inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide transition-colors hover:text-foreground ${
+      className={`inline-flex items-center gap-1 text-xs font-semibold transition-colors hover:text-foreground ${
         align === "right" ? "justify-end" : ""
       } ${isActive ? "text-foreground" : "text-muted"}`}
     >
@@ -541,7 +541,7 @@ function ProductStatChip({
         {icon}
       </span>
       <div className="min-w-0">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+        <p className="text-[12px] font-semibold text-muted">
           {label}
         </p>
         <p className="text-sm font-bold leading-tight text-foreground">{value}</p>
@@ -573,7 +573,7 @@ function SupplierDetail({
 
   return (
     <div className="rounded-lg bg-background px-4 py-3">
-      <p className="text-xs font-semibold uppercase tracking-widest text-muted">
+      <p className="text-xs font-semibold text-muted">
         {label}
       </p>
       <div className="mt-1">
@@ -1459,7 +1459,7 @@ export function ProductsPage() {
             </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
               <Button
-                variant="success"
+                variant="primary"
                 onClick={openCreateForm}
                 className="w-full sm:w-auto"
               >
@@ -1493,7 +1493,7 @@ export function ProductsPage() {
               <p className="mt-1 text-sm text-muted">
                 Crie seu catálogo para usar nos serviços.
               </p>
-              <Button variant="success" className="mt-4" onClick={openCreateForm}>
+              <Button variant="primary" className="mt-4" onClick={openCreateForm}>
                 <Plus size={16} weight={PRODUCT_ICON_WEIGHT} aria-hidden />
                 Adicionar produto
               </Button>
@@ -1525,7 +1525,7 @@ export function ProductsPage() {
                         direction={sortDirection}
                         onSort={handleSort}
                       />
-                      <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+                      <span className="text-xs font-semibold text-muted">
                         Embalagem
                       </span>
                       <SortableColumnHeader
@@ -1546,7 +1546,7 @@ export function ProductsPage() {
                         onSort={handleSort}
                         align="right"
                       />
-                      <span className="text-right text-xs font-semibold uppercase tracking-wide text-muted">
+                      <span className="text-right text-xs font-semibold text-muted">
                         Ações
                       </span>
                     </div>
@@ -1755,7 +1755,7 @@ export function ProductsPage() {
                           <>
                             {/* No celular não há cabeçalho de coluna, então a
                                 unidade é o rótulo e embaixo vai só o número. */}
-                            <p className="text-xs font-medium uppercase tracking-wide text-muted">
+                            <p className="text-xs font-medium text-muted">
                               Unidades
                             </p>
                             <p className="mt-1 text-sm font-bold tabular-nums text-foreground">
@@ -1958,7 +1958,7 @@ export function ProductsPage() {
                 <Button type="button" variant="secondary" onClick={closeForm}>
                   Cancelar
                 </Button>
-                <Button type="submit" variant="success">
+                <Button type="submit" variant="primary">
                   Salvar produto
                 </Button>
               </div>
@@ -1988,7 +1988,7 @@ export function ProductsPage() {
           </div>
           <Button
             type="button"
-            variant="success"
+            variant="primary"
             onClick={openSupplierForm}
             className="w-full sm:w-auto"
           >
@@ -2158,7 +2158,7 @@ export function ProductsPage() {
               </Button>
               <Button
                 type="submit"
-                variant="success"
+                variant="primary"
                 loading={savingSupplier}
                 className="w-full sm:w-auto"
                 disabled={!suppliersLoaded}
@@ -2244,7 +2244,7 @@ export function ProductsPage() {
                   <div>
                     <div className="mb-5 flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-widest text-muted">
+                        <p className="text-xs font-bold text-muted">
                           Fornecedor
                         </p>
                         <h3 className="mt-1 text-xl font-bold text-foreground">

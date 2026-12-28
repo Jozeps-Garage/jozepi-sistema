@@ -35,7 +35,7 @@ interface ActionConfig {
 
 const ACTIONS: ActionConfig[] = [
   { key: "client", label: "Cliente", hint: "Novo cadastro", icon: UserPlus, chip: "bg-primary/10 text-primary" },
-  { key: "appointment", label: "Agendamento", hint: "Nova OS", icon: CalendarPlus, chip: "bg-premium/15 text-premium" },
+  { key: "appointment", label: "Agendamento", hint: "Nova OS", icon: CalendarPlus, chip: "bg-premium/15 text-premium-ink" },
   { key: "expense", label: "Despesa", hint: "Lançar gasto", icon: TrendDown, chip: "bg-danger/10 text-danger" },
   { key: "revenue", label: "Receita", hint: "Entrada avulsa", icon: TrendUp, chip: "bg-success/10 text-success" },
 ];
@@ -97,7 +97,7 @@ export function QuickActionsFab({ workshopId }: { workshopId: string }) {
         }}
         aria-label={menuOpen ? "Fechar" : "Adicionar"}
         aria-expanded={menuOpen}
-        className={`tap-press fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] right-5 z-50 flex h-16 w-16 items-center justify-center overflow-visible rounded-full bg-primary text-white shadow-card-hover ring-4 ring-background md:bottom-8 md:right-8 ${
+        className={`tap-press fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] right-5 z-50 flex h-14 w-14 items-center justify-center overflow-visible rounded-full bg-primary text-white shadow-card-hover ring-4 ring-background md:bottom-8 md:right-8 ${
           dialogoAberto ? "pointer-events-none opacity-0" : ""
         } ${fabBurst === 0 ? "fab-pop" : fabPressing ? "fab-press" : ""}`}
         aria-hidden={dialogoAberto}

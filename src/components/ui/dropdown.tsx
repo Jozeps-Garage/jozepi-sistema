@@ -334,7 +334,7 @@ export function Dropdown({
                     onClick={() => selectOption(option.value)}
                     className={cn(
                       "min-h-11 min-w-0 flex-1 px-3 py-3 text-left text-base font-semibold transition-colors sm:min-h-0 sm:py-2.5 sm:text-sm",
-                      selected ? "text-premium" : "text-foreground"
+                      selected ? "text-premium-ink" : "text-foreground"
                     )}
                   >
                     {option.label}

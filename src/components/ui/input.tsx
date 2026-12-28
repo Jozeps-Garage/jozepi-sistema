@@ -35,7 +35,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             ref={ref}
             id={inputId}
             className={cn(
-              "w-full rounded-md border border-border bg-input text-foreground",
+              "w-full rounded-lg border border-border bg-input text-foreground",
               compact
                 ? "min-h-10 px-3 py-2 text-sm"
                 : "px-4 py-3 text-base sm:py-2.5 sm:text-sm",

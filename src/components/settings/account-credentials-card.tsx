@@ -15,7 +15,7 @@ export function AccountCredentialsCard({ email }: AccountCredentialsCardProps) {
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="rounded-lg border border-border bg-background px-4 py-3">
-          <div className="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted">
+          <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted">
             <Mail className="h-3 w-3" />
             E-mail cadastrado
           </div>
@@ -26,7 +26,7 @@ export function AccountCredentialsCard({ email }: AccountCredentialsCardProps) {
 
         <div className="rounded-lg border border-border bg-background px-4 py-3">
           <div className="mb-1 flex items-center justify-between gap-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted">
+            <p className="text-xs font-medium text-muted">
               Senha cadastrada
             </p>
             <span className="text-muted" title="A senha real nunca pode ser exibida">
@@ -36,7 +36,7 @@ export function AccountCredentialsCard({ email }: AccountCredentialsCardProps) {
           <p className="font-mono text-sm font-semibold tracking-widest text-foreground">
             ••••••••
           </p>
-          <p className="mt-1 text-[11px] text-muted">
+          <p className="mt-1 text-[12px] text-muted">
             Protegida — a senha real não pode ser exibida
           </p>
         </div>

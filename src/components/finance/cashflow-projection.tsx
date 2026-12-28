@@ -162,7 +162,7 @@ function BalanceEvolutionChart({
           <circle cx={lastRealized.x} cy={lastRealized.y} r="2.2" fill={REALIZED_COLOR} />
         )}
       </svg>
-      <div className="mt-1 flex justify-between text-[10px] font-semibold uppercase tracking-wide text-muted">
+      <div className="mt-1 flex justify-between text-[12px] font-semibold text-muted">
         {labelIndexes.map((index) => (
           <span key={`${allDates[index]}-${index}`}>
             {allDates[index] ? formatAxisDate(allDates[index], horizon) : ""}
@@ -188,7 +188,7 @@ function OpenItemRow({
         <div className="flex flex-wrap items-center gap-2">
           <p className="truncate text-sm font-semibold text-foreground">{item.description}</p>
           <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+            className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${
               item.type === "receita"
                 ? "bg-success/10 text-success"
                 : "bg-danger/10 text-danger"
@@ -197,7 +197,7 @@ function OpenItemRow({
             {item.type === "receita" ? "Receita" : "Despesa"}
           </span>
           {item.paymentStatus === "parcial" && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-[10px] font-bold text-warning">
+            <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-[12px] font-bold text-warning">
               <WarningCircle size={11} weight="fill" aria-hidden />
               Parcial
             </span>
@@ -218,9 +218,9 @@ function OpenItemRow({
         </span>
         <Button
           type="button"
-          variant="success"
+          variant="primary"
           onClick={() => onMarkPaid(item)}
-          className="h-7 min-h-0 px-2.5 py-0 text-[11px]"
+          className="h-7 min-h-0 px-2.5 py-0 text-[12px]"
         >
           Marcar pago
         </Button>
@@ -342,7 +342,7 @@ export function CashflowProjectionPanel({
               key={kpi.days}
               className="rounded-lg border border-dashed border-premium/40 bg-card p-5 shadow-card"
             >
-              <p className="label-caps text-premium">Projetado · {kpi.days} dias</p>
+              <p className="label-caps text-premium-ink">Projetado · {kpi.days} dias</p>
               <p
                 className={`mt-2 currency-display ${
                   kpi.value >= 0 ? "text-foreground" : "text-danger"
@@ -438,7 +438,7 @@ export function CashflowProjectionPanel({
         <section className="rounded-lg border border-danger/40 bg-card p-5 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="section-title">Já venceram e seguem em aberto</h4>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-danger/10 px-2.5 py-0.5 text-[11px] font-bold text-danger">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-danger/10 px-2.5 py-0.5 text-[12px] font-bold text-danger">
               <WarningCircle size={12} weight="fill" aria-hidden />
               {overdue.length} {overdue.length === 1 ? "pendência" : "pendências"} ·{" "}
               {formatCurrency(overdueTotal)}

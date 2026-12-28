@@ -39,7 +39,7 @@ function BotaoDeOrdem({
           type="button"
           onClick={() => onChange(valor)}
           aria-pressed={ordem === valor}
-          className={`rounded px-2 py-1 text-[11px] font-semibold transition-colors ${
+          className={`rounded px-2 py-1 text-[12px] font-semibold transition-colors ${
             ordem === valor
               ? "bg-primary text-white"
               : "text-muted hover:text-foreground"

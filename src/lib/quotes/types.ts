@@ -56,7 +56,7 @@ export const QUOTE_KIND_LABEL: Record<QuoteItemKind, string> = {
 };
 
 export function quoteKindBadgeClasses(kind: QuoteItemKind) {
-  if (kind === "coating") return "bg-premium/15 text-premium";
+  if (kind === "coating") return "bg-premium/15 text-premium-ink";
   if (kind === "stage") return "bg-primary/10 text-primary";
   return "bg-background text-muted";
 }
@@ -78,8 +78,10 @@ export function isQuoteStatus(value: string): value is QuoteStatus {
 
 export function quoteStatusClasses(status: QuoteStatus) {
   if (status === "aprovado") return "bg-success/10 text-success";
-  if (status === "convertido") return "bg-premium/15 text-premium";
-  if (status === "expirado") return "bg-danger/10 text-danger";
+  if (status === "convertido") return "bg-premium/15 text-premium-ink";
+  // Expirar é o fim comum de um orçamento, não um erro: em vermelho, a lista
+  // inteira parecia em alerta e o pendente, que pede ação, sumia no meio.
+  if (status === "expirado") return "bg-muted/10 text-muted";
   return "bg-warning/10 text-warning";
 }
 

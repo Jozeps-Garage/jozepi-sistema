@@ -18,7 +18,7 @@ import {
 } from "@/lib/invites";
 
 function statusClassName(status: InviteStatus) {
-  if (status === "pendente") return "bg-premium/10 text-premium";
+  if (status === "pendente") return "bg-premium/10 text-premium-ink";
   if (status === "usado") return "bg-success/10 text-success";
   if (status === "revogado") return "bg-danger/10 text-danger";
   return "bg-muted/15 text-muted";
@@ -191,7 +191,7 @@ export function InviteUsersCard() {
         <div className="flex justify-end">
           <Button
             type="submit"
-            variant="success"
+            variant="primary"
             loading={saving}
             disabled={loading || saving}
             className="w-full sm:w-auto"
@@ -203,7 +203,7 @@ export function InviteUsersCard() {
 
       {generatedUrl && (
         <div className="mt-4 rounded-lg border border-border bg-background px-4 py-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">
+          <p className="text-xs font-medium text-muted">
             Link gerado
           </p>
           <p className="mt-1 break-all text-sm font-medium text-foreground">
@@ -241,7 +241,7 @@ export function InviteUsersCard() {
       )}
 
       <div className="mt-5 space-y-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted">
+        <p className="text-xs font-medium text-muted">
           Convites desta oficina
         </p>
         {loading ? (
@@ -265,13 +265,13 @@ export function InviteUsersCard() {
                       <p className="truncate text-sm font-semibold text-foreground">
                         {invite.email ?? "Qualquer e-mail"}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-muted">
+                      <p className="mt-0.5 text-[12px] text-muted">
                         Expira em {formatDate(invite.expires_at)}
                         {invite.used_at ? ` · usado em ${formatDate(invite.used_at)}` : ""}
                       </p>
                     </div>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusClassName(displayStatus)}`}
+                      className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${statusClassName(displayStatus)}`}
                     >
                       {getInviteStatusLabel(displayStatus)}
                     </span>

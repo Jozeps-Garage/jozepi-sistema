@@ -56,7 +56,7 @@ const navigation: {
   href: string;
   icon: Icon;
 }[] = [
-  { name: "Dashboard", href: "/", icon: SquaresFour },
+  { name: "Início", href: "/", icon: SquaresFour },
   { name: "Agenda", href: "/agenda", icon: CalendarBlank },
   { name: "Orçamentos", href: "/orcamentos", icon: ClipboardText },
   { name: "Clientes", href: "/clientes", icon: UsersThree },

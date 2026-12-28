@@ -128,7 +128,7 @@ function VehicleEditorModal({
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-success">
+            <p className="text-xs font-semibold text-success">
               Veículo do cliente
             </p>
             <h3 className="mt-1 text-lg font-bold text-foreground">
@@ -183,7 +183,7 @@ function VehicleEditorModal({
           >
             Cancelar
           </Button>
-          <Button type="submit" variant="success" className="w-full sm:w-auto">
+          <Button type="submit" variant="primary" className="w-full sm:w-auto">
             Salvar veículo
           </Button>
         </div>
@@ -449,7 +449,7 @@ export function ClientFormModal({
                           <p className="mt-1 truncate text-sm font-semibold text-foreground">
                             {vehicleName(vehicle, "Veículo sem nome")}
                           </p>
-                          <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-primary">
+                          <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-primary">
                             <IdentificationCard
                               size={14}
                               weight={CLIENT_MODAL_ICON_WEIGHT}
@@ -505,7 +505,7 @@ export function ClientFormModal({
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancelar
             </Button>
-            <Button type="submit" variant="success" loading={loading}>
+            <Button type="submit" variant="primary" loading={loading}>
               {isEditing ? "Salvar" : "Cadastrar"}
             </Button>
           </div>

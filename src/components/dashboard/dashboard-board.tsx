@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import {
   AgendaWidget,
   CashflowWidget,
-  ChartWidget,
   ClientsWidget,
   RevenueWidget,
   ServicesWidget,
@@ -25,36 +24,31 @@ export function DashboardBoard({ data }: { data: DashboardData }) {
 
   return (
     <div className="dashboard-page">
-      <div className="mb-3 flex items-start justify-between gap-3">
+      <div className="mb-5 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-brand text-xl font-light tracking-wide text-foreground sm:text-2xl">
-            {data.greeting}, {data.greetingName}.
+          <h1 className="page-title">
+            {data.greeting}, {data.greetingName}
           </h1>
-          <p className="page-subtitle mt-1 text-sm">{data.dateLabel}</p>
+          <p className="page-subtitle">{data.dateLabel}</p>
         </div>
         <TodoBell data={data} />
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-6">
-        <div className="lg:col-span-2">
+      {/* No celular o que se deve vem antes da agenda; no computador a agenda
+          sobe para o lado do faturamento, onde sobra espaço. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:grid-rows-[auto_1fr_auto] lg:gap-4">
+        <div className="col-span-2 lg:row-span-2">
           <RevenueWidget data={data} />
         </div>
-        <div className="lg:col-span-2">
+        <div className="col-span-2 grid grid-cols-2 gap-3 lg:col-span-1 lg:gap-4">
+          <ServicesWidget data={data} />
           <ClientsWidget data={data} />
         </div>
-        <div className="lg:col-span-2">
-          <ServicesWidget data={data} />
-        </div>
-
-        <div className="lg:col-span-4">
-          <CashflowWidget data={data} />
-        </div>
-        <div className="lg:col-span-2">
+        <div className="order-last col-span-2 lg:order-none lg:col-span-1">
           <AgendaWidget data={data} />
         </div>
-
-        <div className="lg:col-span-6">
-          <ChartWidget data={data} />
+        <div className="col-span-2 lg:col-span-3">
+          <CashflowWidget data={data} />
         </div>
       </div>
     </div>

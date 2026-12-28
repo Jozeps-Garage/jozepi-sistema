@@ -56,7 +56,7 @@ export function UpcomingDuesList({
                   {item.description}
                 </p>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${
                     item.type === "receita"
                       ? "bg-success/10 text-success"
                       : "bg-danger/10 text-danger"
@@ -65,7 +65,7 @@ export function UpcomingDuesList({
                   {item.type === "receita" ? "Receita" : "Despesa"}
                 </span>
                 {overdue && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-danger/10 px-2 py-0.5 text-[10px] font-bold text-danger">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-danger/10 px-2 py-0.5 text-[12px] font-bold text-danger">
                     <WarningCircle size={11} weight="fill" aria-hidden />
                     Vencido
                   </span>
@@ -89,7 +89,7 @@ export function UpcomingDuesList({
                   type="button"
                   variant="success"
                   onClick={() => onMarkPaid(item)}
-                  className="h-7 min-h-0 px-2.5 py-0 text-[11px]"
+                  className="h-7 min-h-0 px-2.5 py-0 text-[12px]"
                 >
                   Marcar pago
                 </Button>
