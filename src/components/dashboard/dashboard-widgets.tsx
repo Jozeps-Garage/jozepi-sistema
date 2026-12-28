@@ -292,7 +292,9 @@ export function CashflowWidget({ data }: { data: DashboardData }) {
 
         <div className="flex min-h-0 flex-col pt-3 sm:pl-4 sm:pt-0">
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground">A pagar</h3>
+            <h3 className="text-sm font-semibold text-foreground">
+              A pagar este mês
+            </h3>
             {pendingExpenses.length > 0 && (
               <span className="rounded-full bg-danger/10 px-2 py-0.5 text-[12px] font-semibold text-danger">
                 {pendingExpenses.length}
@@ -300,7 +302,7 @@ export function CashflowWidget({ data }: { data: DashboardData }) {
             )}
           </div>
           {pendingExpenses.length === 0 ? (
-            <p className="py-2 text-xs text-muted">Nada a pagar</p>
+            <p className="py-2 text-xs text-muted">Nada a pagar este mês</p>
           ) : (
             <ul className="max-h-56 divide-y divide-border overflow-y-auto">
               {pendingExpenses.map((expense) => {

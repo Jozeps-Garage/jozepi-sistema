@@ -214,6 +214,11 @@ export default async function DashboardPage() {
       }));
     }
 
+    // "A pagar" é o que cabe a este mês: o que vence até o último dia dele. A
+    // parcela de janeiro só entra em janeiro, como já era na lista do
+    // Financeiro. Sem data inicial de propósito — conta vencida e não paga de
+    // um mês anterior continua devida, e sumir na virada seria pior.
+    // Quem não tem vencimento vale pela data do lançamento.
     const pendingWithDue = await supabase
       .from("financial_transactions")
       .select(
@@ -222,6 +227,9 @@ export default async function DashboardPage() {
       .eq("workshop_id", workshopId)
       .eq("type", "despesa")
       .in("payment_status", ["pendente", "parcial"])
+      .or(
+        `due_date.lte.${monthEnd},and(due_date.is.null,transaction_date.lte.${monthEnd})`
+      )
       .order("due_date", { ascending: true })
       .limit(20);
 
@@ -237,6 +245,7 @@ export default async function DashboardPage() {
           .eq("workshop_id", workshopId)
           .eq("type", "despesa")
           .in("payment_status", ["pendente", "parcial"])
+          .lte("transaction_date", monthEnd)
           .order("transaction_date", { ascending: false })
           .limit(20);
 
