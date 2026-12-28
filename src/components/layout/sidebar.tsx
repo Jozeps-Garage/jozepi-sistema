@@ -130,35 +130,28 @@ export function Sidebar({
             aria-expanded={expanded}
             aria-label={expanded ? "Recolher menu" : "Expandir menu"}
             title={expanded ? "Recolher menu" : "Expandir menu"}
-            className="flex h-14 w-full items-center rounded-lg text-white transition-colors duration-300 hover:bg-sidebar-hover"
+            className="relative flex h-14 w-full items-center justify-center rounded-lg text-white transition-colors duration-300 hover:bg-sidebar-hover"
           >
-            {/* Fechada cabe só "Jozep's"; aberta entra a marca inteira. */}
-            <span
-              className={`flex w-14 shrink-0 items-center justify-center transition-opacity duration-300 ${
-                expanded ? "opacity-0" : "opacity-100"
+            {/* Um logo só, no meio do menu, crescendo no mesmo tempo e na mesma
+                curva em que o menu abre: assim ele nunca sai do centro. Eram
+                dois empilhados, um apagando enquanto o outro entrava de lado.
+
+                Fechado, a linha de baixo some e deixa um vão; o translate desce
+                a marca meio vão (52,7 de 324,4) para ela ficar no meio. */}
+            <JozepsLogo
+              recolhido={!expanded}
+              className={`shrink-0 text-white transition-[width,translate] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                expanded ? "w-40 translate-y-0" : "w-14 translate-y-[16.25%]"
               }`}
-            >
-              <JozepsLogo variant="lockup" className="w-14 text-white" />
-            </span>
-            <span
-              className={`-ml-14 block ${SIDEBAR_REVEAL} ${
-                expanded
-                  ? "ml-0 translate-x-0 opacity-100"
-                  : "translate-x-3 opacity-0"
+            />
+            <CaretLeft
+              size={16}
+              weight={NAV_ICON_WEIGHT}
+              className={`absolute right-2 text-white transition-opacity duration-300 ${
+                expanded ? "opacity-50" : "opacity-0"
               }`}
-            >
-              <JozepsLogo className="w-40 text-white" />
-            </span>
-            {expanded && (
-              <span className="ml-auto flex w-9 shrink-0 justify-center">
-                <CaretLeft
-                  size={16}
-                  weight={NAV_ICON_WEIGHT}
-                  className="text-white opacity-50"
-                  aria-hidden
-                />
-              </span>
-            )}
+              aria-hidden
+            />
           </button>
         </div>
 
@@ -176,7 +169,7 @@ export function Sidebar({
                 title={item.name}
                 className={`flex h-11 items-center rounded-lg px-3 text-sm font-medium transition-colors duration-300 ${
                   isActive
-                    ? "border-l-2 border-premium bg-sidebar-active text-white"
+                    ? "bg-sidebar-active text-white shadow-[inset_2px_0_0_var(--premium)]"
                     : "text-white/70 hover:bg-sidebar-hover hover:text-white"
                 }`}
               >
