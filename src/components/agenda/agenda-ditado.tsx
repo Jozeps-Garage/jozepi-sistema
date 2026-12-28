@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Microphone, PaperPlaneTilt, Sparkle } from "@phosphor-icons/react";
 import type { AgendaService, Appointment } from "@/lib/agenda/types";
 import {
@@ -9,6 +9,13 @@ import {
   casarVeiculo,
   type DitadoBruto,
 } from "@/lib/agenda/ditado";
+import {
+  aplicar as aplicarSugestao,
+  completarSozinho,
+  sugerir,
+  type Candidato,
+  type Sugestao,
+} from "@/lib/agenda/sugestoes";
 import { vehicleName } from "@/lib/vehicles/format";
 import type { Client } from "@/types/client";
 
@@ -75,6 +82,79 @@ export function AgendaDitado({
   const [naoAchei, setNaoAchei] = useState<string[]>([]);
   const [temMicrofone, setTemMicrofone] = useState(false);
   const reconhecimentoRef = useRef<Reconhecimento | null>(null);
+  const campoRef = useRef<HTMLInputElement>(null);
+  const fantasmaRef = useRef<HTMLDivElement>(null);
+  const [escolhida, setEscolhida] = useState(0);
+  const [listaAberta, setListaAberta] = useState(true);
+
+  // O cadastro vira candidatos uma vez só, não a cada tecla.
+  const cadastro = useMemo(
+    () => ({
+      clientes: clients.map(
+        (c): Candidato => ({ id: c.id, nome: c.name, tipo: "cliente" })
+      ),
+      veiculos: clients.flatMap((c) =>
+        (c.vehicles ?? []).map(
+          (v): Candidato => ({
+            id: v.id,
+            nome: vehicleName(v),
+            tipo: "veiculo",
+            donoId: c.id,
+          })
+        )
+      ),
+      servicos: services
+        .filter((s) => s.active)
+        .map((s): Candidato => ({ id: s.id, nome: s.name, tipo: "servico" })),
+    }),
+    [clients, services]
+  );
+
+  const sugestoes = useMemo(
+    () => (listaAberta ? sugerir(frase, cadastro) : []),
+    [frase, cadastro, listaAberta]
+  );
+  const fantasma = completarSozinho(frase, sugestoes);
+
+  // A frase passa da largura do campo e ele rola; o cinza atrás tem de rolar
+  // junto, senão descola do que está escrito.
+  useEffect(() => {
+    const campo = campoRef.current;
+    const fantasmaEl = fantasmaRef.current;
+    if (!campo || !fantasmaEl) return;
+    const acompanhar = () => {
+      fantasmaEl.scrollLeft = campo.scrollLeft;
+    };
+    acompanhar();
+    campo.addEventListener("scroll", acompanhar);
+    return () => campo.removeEventListener("scroll", acompanhar);
+  }, [frase, fantasma]);
+
+  function escrever(texto: string) {
+    setFrase(texto);
+    setListaAberta(true);
+    setEscolhida(0);
+  }
+
+  /** Põe a sugestão na frase e deixa o dedo pronto para o próximo pedaço. */
+  function pegarSugestao(s: Sugestao) {
+    const nova = aplicarSugestao(frase, s);
+    setFrase(nova);
+    setEscolhida(0);
+    // O cursor tem de ir para o fim, senão o próximo caractere entra no meio.
+    requestAnimationFrame(() => {
+      const campo = campoRef.current;
+      if (!campo) return;
+      campo.focus();
+      campo.setSelectionRange(nova.length, nova.length);
+    });
+  }
+
+  /** Aceita o cinza: completa a palavra sem escolher da lista. */
+  function pegarFantasma() {
+    if (!fantasma || !sugestoes[0]) return;
+    pegarSugestao(sugestoes[0]);
+  }
 
   // Só mostra o microfone onde ele existe: no Firefox, por exemplo, não há.
   useEffect(() => {
@@ -175,6 +255,7 @@ export function AgendaDitado({
       } else {
         aplicar(dados.ditado as DitadoBruto);
         setFrase("");
+        setEscolhida(0);
       }
     } catch {
       setErro("Não consegui falar com o servidor. Use o formulário.");
@@ -198,22 +279,91 @@ export function AgendaDitado({
         Agendar escrevendo ou falando
       </p>
 
-      <div className="mt-3 flex items-end gap-2">
-        <textarea
-          value={frase}
-          onChange={(e) => setFrase(e.target.value)}
-          onKeyDown={(e) => {
-            // Enter envia; Shift+Enter quebra linha.
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void ler();
-            }
-          }}
-          rows={2}
-          placeholder="Ex.: Adriana, Corolla, amanhã 9h, lavagem técnica"
-          aria-label="Frase do agendamento"
-          className="min-w-0 flex-1 resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-        />
+      <div className="mt-3 flex items-start gap-2">
+        <div className="relative min-w-0 flex-1">
+          {/* O cinza vive atrás do campo, com a mesma fonte e o mesmo recuo:
+              a parte já digitada fica invisível e só o resto aparece, então
+              parece que o campo está se completando sozinho. */}
+          <div
+            ref={fantasmaRef}
+            aria-hidden
+            className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre rounded-lg border border-transparent px-3 py-2 text-sm"
+          >
+            <span className="invisible">{frase}</span>
+            <span className="text-muted/50">{fantasma}</span>
+          </div>
+
+          <input
+            ref={campoRef}
+            value={frase}
+            onChange={(e) => escrever(e.target.value)}
+            onBlur={() => setListaAberta(false)}
+            onFocus={() => setListaAberta(true)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" && sugestoes.length > 0) {
+                e.preventDefault();
+                setEscolhida((i) => (i + 1) % sugestoes.length);
+                return;
+              }
+              if (e.key === "ArrowUp" && sugestoes.length > 0) {
+                e.preventDefault();
+                setEscolhida((i) => (i - 1 + sugestoes.length) % sugestoes.length);
+                return;
+              }
+              if (e.key === "Tab" && fantasma) {
+                e.preventDefault();
+                pegarFantasma();
+                return;
+              }
+              if (e.key === "Escape") {
+                setListaAberta(false);
+                return;
+              }
+              if (e.key === "Enter") {
+                e.preventDefault();
+                // Com a lista aberta, Enter escolhe. Fechada, Enter agenda.
+                const alvo = sugestoes[escolhida];
+                if (alvo) pegarSugestao(alvo);
+                else void ler();
+              }
+            }}
+            placeholder="Ex.: Adriana, Corolla, amanhã 9h, lavagem técnica"
+            aria-label="Frase do agendamento"
+            autoComplete="off"
+            className="relative w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+          />
+
+          {sugestoes.length > 0 && (
+            <ul className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-lg border border-border bg-card shadow-2xl">
+              {sugestoes.map((s, i) => (
+                <li key={`${s.tipo}:${s.id}`}>
+                  <button
+                    type="button"
+                    // onMouseDown, não onClick: o blur do campo fecharia a
+                    // lista antes de o clique chegar.
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      pegarSugestao(s);
+                    }}
+                    onMouseEnter={() => setEscolhida(i)}
+                    className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors ${
+                      i === escolhida ? "bg-background" : ""
+                    }`}
+                  >
+                    <span className="truncate text-foreground">{s.nome}</span>
+                    <span className="shrink-0 text-xs text-muted">
+                      {s.tipo === "cliente"
+                        ? "cliente"
+                        : s.tipo === "veiculo"
+                          ? "carro"
+                          : "serviço"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
         {temMicrofone && (
           <button
@@ -221,7 +371,7 @@ export function AgendaDitado({
             onClick={ouvir}
             aria-label={ouvindo ? "Parar de ouvir" : "Falar o agendamento"}
             title={ouvindo ? "Parar de ouvir" : "Falar o agendamento"}
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+            className={`mt-0 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${
               ouvindo
                 ? "border-danger bg-danger/10 text-danger"
                 : "border-border text-muted hover:border-primary/30 hover:text-foreground"
