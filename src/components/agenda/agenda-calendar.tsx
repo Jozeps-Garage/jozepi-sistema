@@ -32,6 +32,7 @@ import {
 import { kindFromCategory, type QuoteServiceRow } from "@/lib/quotes/catalog";
 import { createClient } from "@/lib/supabase/client";
 import { devePuxarFocoSozinho } from "@/lib/utils/auto-focus";
+import { useBodyScrollLock } from "@/lib/utils/body-scroll-lock";
 import { assertMutationRows } from "@/lib/supabase/mutations";
 import { formatCurrency } from "@/lib/utils/format";
 import {
@@ -760,6 +761,15 @@ export function AgendaCalendar() {
   const [serviceListActionsAppointment, setServiceListActionsAppointment] =
     useState<Appointment | null>(null);
   const [formFromServiceList, setFormFromServiceList] = useState(false);
+
+  // Com um modal aberto no celular, o dedo rolava a agenda atrás dele em vez
+  // do card. A Agenda era a única tela que não travava o fundo — as outras
+  // oito já usavam este hook.
+  useBodyScrollLock(
+    (formFromServiceList && creating) ||
+      serviceListActionsAppointment !== null ||
+      contactAppointment !== null
+  );
 
   const syncFinanceRevenueForAppointment = useCallback(
     (appointment: Appointment) => syncFinanceRevenue(supabase, workshopId ?? "", appointment),
@@ -3324,11 +3334,11 @@ export function AgendaCalendar() {
 
       {formFromServiceList && creating && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-foreground/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-foreground/40 p-4"
           onClick={closeForm}
         >
           <div
-            className="w-full max-w-2xl rounded-xl border border-border bg-card shadow-2xl"
+            className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <form onSubmit={handleSaveAppointment}>
