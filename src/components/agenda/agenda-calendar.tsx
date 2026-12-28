@@ -4,8 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarBlank,
-  CalendarX,
-  Car,
   CaretDown,
   CaretLeft,
   CaretRight,
@@ -33,6 +31,7 @@ import { kindFromCategory, type QuoteServiceRow } from "@/lib/quotes/catalog";
 import { createClient } from "@/lib/supabase/client";
 import { devePuxarFocoSozinho } from "@/lib/utils/auto-focus";
 import { useBodyScrollLock } from "@/lib/utils/body-scroll-lock";
+import { AgendaDitado, type RascunhoDitado } from "@/components/agenda/agenda-ditado";
 import { assertMutationRows } from "@/lib/supabase/mutations";
 import { formatCurrency } from "@/lib/utils/format";
 import {
@@ -1159,13 +1158,6 @@ export function AgendaCalendar() {
       )
       .sort((a, b) => a.startTime.localeCompare(b.startTime))[0] ?? null;
   const nextAppointment = focusedAppointment ?? automaticNextAppointment;
-  const nextAppointmentStyle = nextAppointment
-    ? getStatusStyle(nextAppointment.status)
-    : null;
-  const nextAppointmentServices = nextAppointment?.service
-    .split(",")
-    .map((service) => service.trim())
-    .filter(Boolean) ?? [];
   const selectedClient = clients.find((client) => client.id === form.clientId);
   const selectedClientVehicles = selectedClient?.vehicles ?? [];
   const clientOptions = clients.map((client) => ({
@@ -1279,6 +1271,32 @@ export function AgendaCalendar() {
     resetForm();
     setEditingAppointmentId(null);
     setFormClosing(false);
+    setCreating(true);
+  }
+
+  /**
+   * O que a frase ditada entendeu abre o formulário de sempre, já preenchido.
+   *
+   * Nada é gravado aqui: a conferência é a tela que ele já conhece, e quem
+   * salva é ele, no mesmo botão. O que a frase não disse fica em branco para
+   * ser completado à mão.
+   */
+  function preencherPeloDitado(rascunho: RascunhoDitado) {
+    resetForm();
+    setEditingAppointmentId(null);
+    setFormClosing(false);
+    setForm((atual) => ({
+      ...atual,
+      date: rascunho.date,
+      endDate: rascunho.date,
+      isMultiDay: false,
+      startTime: rascunho.startTime,
+      clientId: rascunho.clientId,
+      vehicleId: rascunho.vehicleId,
+      serviceIds: rascunho.serviceIds,
+      notes: rascunho.notes,
+    }));
+    setFormFromServiceList(true);
     setCreating(true);
   }
 
@@ -2211,105 +2229,16 @@ export function AgendaCalendar() {
           </div>
         </div>
 
-        <div
-          className={`rounded-lg border-l-4 bg-card p-4 shadow-card sm:p-6 ${
-            nextAppointmentStyle?.sideAccent ?? "border-l-border"
-          }`}
-        >
-          <div className="flex min-h-[10.5rem] flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-5">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-muted">Próximo cliente</p>
-              {nextAppointment ? (
-                <>
-                  <p className="mt-2 currency-display leading-tight text-foreground sm:text-3xl">
-                    {nextAppointment.client}
-                  </p>
-                  <div className="mt-3 flex min-h-[1.75rem] flex-wrap gap-2">
-                    {nextAppointmentServices.map((service) => (
-                      <span
-                        key={service}
-                        className="rounded-full bg-background px-3 py-1 text-xs font-semibold text-muted"
-                      >
-                        {service}
-                      </span>
-                    ))}
-                  </div>
-                  <p className="mt-3 flex items-center gap-2 text-sm text-muted">
-                    <Car size={16} weight={AGENDA_ICON_WEIGHT} className="shrink-0" aria-hidden />
-                    <span>{nextAppointment.vehicle}</span>
-                  </p>
-                  {nextAppointment.isMultiDay && (
-                    <p className="mt-2 text-sm font-semibold text-primary">
-                      {formatAppointmentDuration(nextAppointment)}
-                    </p>
-                  )}
-                </>
-              ) : (
-                <div className="mt-4 flex flex-col items-center justify-center py-3 text-center">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted/10 text-muted/50">
-                    <CalendarX
-                      size={20}
-                      weight={AGENDA_ICON_WEIGHT}
-                      aria-hidden
-                    />
-                  </div>
-                  <p className="mt-3 text-sm font-medium text-muted">
-                    Nenhum agendamento pendente
-                  </p>
-                  <p className="mt-1 max-w-[14rem] text-xs leading-relaxed text-muted/70">
-                    Aproveite para organizar sua agenda
-                  </p>
-                </div>
-              )}
-            </div>
-            <div className="flex shrink-0 flex-col items-start gap-3 sm:items-end">
-              {nextAppointment && (
-                <>
-                  <span
-                    className={`w-full whitespace-nowrap rounded-lg px-5 py-4 text-center text-xl font-bold leading-tight shadow-card sm:min-w-44 ${nextAppointmentStyle?.timeBadge}`}
-                  >
-                    {nextAppointment.startTime} - {nextAppointment.endTime}
-                  </span>
-                  <div className="flex w-full flex-col items-start gap-2 sm:items-end">
-                    <span
-                      className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${nextAppointmentStyle?.statusBadge}`}
-                    >
-                      {nextAppointment.status !== "Concluído" && (
-                        <span className="h-2 w-2 rounded-full bg-current" />
-                      )}
-                      <AppointmentStatusLabel status={nextAppointment.status} />
-                    </span>
-
-                    <div className="grid w-full grid-cols-2 gap-1.5 sm:w-auto">
-                      {appointmentStatuses.map((status) => {
-                        const optionStyle = getStatusStyle(status);
-                        const isCurrentStatus = nextAppointment.status === status;
-
-                        return (
-                          <button
-                            key={status}
-                            type="button"
-                            disabled={isCurrentStatus}
-                            onClick={() =>
-                              handleChangeStatus(nextAppointment.id, status)
-                            }
-                            className={`min-h-9 rounded-full border px-2 py-1 text-[10px] font-semibold transition-all sm:min-h-0 ${
-                              isCurrentStatus
-                                ? "cursor-default border-current opacity-60"
-                                : "border-transparent hover:-translate-y-0.5 hover:shadow-card"
-                            } ${optionStyle.statusBadge}`}
-                          >
-                            <AppointmentStatusLabel status={status} iconSize={12} />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
+        {/* Onde ficava o card "Próximo cliente", que ocupava o topo da Agenda
+            para dizer que não havia nada. O próximo cliente virou a linha de
+            cima da caixa, e o espaço passou a servir para agendar. */}
+        <AgendaDitado
+          clients={clients}
+          services={services}
+          proximo={nextAppointment ?? null}
+          hoje={dateKey(wallClockInTimeZone(new Date(), timeZone))}
+          onPreencher={preencherPeloDitado}
+        />
       </div>
 
       <div className="mt-6 grid grid-cols-1 items-start gap-6 md:mt-8 xl:grid-cols-[minmax(0,1fr)_30rem]">
