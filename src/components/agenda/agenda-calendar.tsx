@@ -32,6 +32,7 @@ import { createClient } from "@/lib/supabase/client";
 import { devePuxarFocoSozinho } from "@/lib/utils/auto-focus";
 import { useBodyScrollLock } from "@/lib/utils/body-scroll-lock";
 import { AgendaDitado, type RascunhoDitado } from "@/components/agenda/agenda-ditado";
+import { horaDeFim } from "@/lib/agenda/ditado";
 import { assertMutationRows } from "@/lib/supabase/mutations";
 import { formatCurrency } from "@/lib/utils/format";
 import {
@@ -1291,6 +1292,13 @@ export function AgendaCalendar() {
       endDate: rascunho.date,
       isMultiDay: false,
       startTime: rascunho.startTime,
+      endTime: horaDeFim(
+        rascunho.startTime,
+        rascunho.serviceIds.map(
+          (id) => services.find((s) => s.id === id)?.duration_minutes
+        ),
+        timeSlots
+      ),
       clientId: rascunho.clientId,
       vehicleId: rascunho.vehicleId,
       serviceIds: rascunho.serviceIds,

@@ -160,6 +160,33 @@ export function casarVeiculo<T extends ItemDeCadastro & { placa?: string | null 
 }
 
 /**
+ * O horário de fim, pela soma da duração dos serviços.
+ *
+ * O formulário não salva sem ele, e a frase quase nunca o diz. Arredonda para
+ * o próximo horário da grade, que é o que ele poderia clicar à mão.
+ *
+ * Fica vazio quando não dá para saber: falta começo, algum serviço não tem
+ * duração, ou a soma passa do fim do dia. Um fim chutado reservaria a vaga
+ * errada sem ninguém perceber; vazio, a tela pede.
+ */
+export function horaDeFim(
+  inicio: string,
+  duracoes: readonly (number | null | undefined)[],
+  grade: readonly string[]
+) {
+  if (!/^\d{2}:\d{2}$/.test(inicio) || duracoes.length === 0) return "";
+  if (duracoes.some((d) => !d || d <= 0)) return "";
+
+  const emMinutos = (hora: string) => {
+    const [h, m] = hora.split(":").map(Number);
+    return h * 60 + m;
+  };
+  const fim =
+    emMinutos(inicio) + duracoes.reduce<number>((soma, d) => soma + (d ?? 0), 0);
+  return grade.find((hora) => emMinutos(hora) >= fim) ?? "";
+}
+
+/**
  * As instruções do modelo.
  *
  * `hoje` entra no texto porque "amanhã" só existe em relação a um dia, e o

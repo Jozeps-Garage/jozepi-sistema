@@ -362,7 +362,13 @@ export function AgendaDitado({
                está sendo oferecido e quantos existem, cada linha com o nome,
                uma segunda linha que desempata e o número à direita — e a
                legenda das teclas no rodapé, que ensina sem precisar de aviso. */
-            <div className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-lg border border-border bg-card shadow-2xl">
+            <div
+              // No celular a lista avança por baixo dos botões: na largura só
+              // do campo os nomes saíam cortados ("Lavagem Manu…").
+              className={`absolute left-0 top-full z-20 mt-1 overflow-hidden rounded-lg border border-border bg-card shadow-2xl md:right-0 ${
+                temMicrofone ? "-right-24" : "-right-12"
+              }`}
+            >
               <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-2">
                 <span className="text-xs font-medium text-muted">
                   {tituloDaLista(frase)}
@@ -390,7 +396,7 @@ export function AgendaDitado({
                     >
                       <span className="min-w-0 flex-1">
                         <span
-                          className={`block truncate text-sm font-medium ${
+                          className={`block text-sm font-medium ${
                             i === escolhida ? "text-primary" : "text-foreground"
                           }`}
                         >
@@ -415,7 +421,7 @@ export function AgendaDitado({
                 ))}
               </ul>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-[11px] text-muted">
+              <div className="hidden flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-[11px] text-muted md:flex">
                 <span>
                   <kbd className="font-sans font-semibold">↑↓</kbd> Navegar
                 </span>
