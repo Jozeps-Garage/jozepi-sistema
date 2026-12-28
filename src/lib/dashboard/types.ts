@@ -1,4 +1,5 @@
 import type { MonthChartData } from "@/components/finance/revenue-expense-chart";
+import type { DashboardNote } from "@/lib/dashboard/notes";
 
 export type AppointmentClient = { name: string; phone: string | null };
 
@@ -77,6 +78,9 @@ export type DashboardData = {
   monthlyChartData: MonthChartData[];
   maxChartValue: number;
   todos: DashboardTodo;
+  workshopId: string | null;
+  /** `null` quando não deu para ler: o cartão some. */
+  notes: DashboardNote[] | null;
 };
 
 export function getClientName(

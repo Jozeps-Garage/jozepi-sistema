@@ -8,6 +8,7 @@ import type {
   PendingExpenseRow,
   UnpaidOrderRow,
 } from "@/lib/dashboard/types";
+import { loadOpenNotes, type DashboardNote } from "@/lib/dashboard/notes";
 import { createClient } from "@/lib/supabase/server";
 import { cashDate, getMonthlyRevenue, isPaidCashStatus } from "@/lib/finance/cash";
 import { DEFAULT_ACCOUNT_NAME, toMoneyNumber } from "@/lib/finance/types";
@@ -74,6 +75,7 @@ export default async function DashboardPage() {
   let pendingExpenses: PendingExpenseRow[] = [];
   let monthlyChartData: MonthChartData[] = [];
   let maxChartValue = 1;
+  let notes: DashboardNote[] | null = null;
   let todos: DashboardTodo = {
     unassignedTransactions: 0,
     pendingQuotes: 0,
@@ -189,7 +191,7 @@ export default async function DashboardPage() {
       // nenhum pagamento de R$ 0,00 vai acontecer para fechá-la.
       .gt("total_amount", 0)
       .order("completed_at", { ascending: false })
-      .limit(20);
+      .limit(100);
 
     unpaidOrders = (unpaidData as UnpaidOrderRow[] | null) ?? [];
 
@@ -231,7 +233,7 @@ export default async function DashboardPage() {
         `due_date.lte.${monthEnd},and(due_date.is.null,transaction_date.lte.${monthEnd})`
       )
       .order("due_date", { ascending: true })
-      .limit(20);
+      .limit(100);
 
     if (!pendingWithDue.error) {
       pendingExpenses = (pendingWithDue.data as PendingExpenseRow[] | null) ?? [];
@@ -247,7 +249,7 @@ export default async function DashboardPage() {
           .in("payment_status", ["pendente", "parcial"])
           .lte("transaction_date", monthEnd)
           .order("transaction_date", { ascending: false })
-          .limit(20);
+          .limit(100);
 
       if (!pendingExpenseError) {
         pendingExpenses = (pendingExpenseData as PendingExpenseRow[] | null) ?? [];
@@ -327,8 +329,14 @@ export default async function DashboardPage() {
       ? `account_id.is.null,account_id.eq.${fallbackAccount.id}`
       : "account_id.is.null";
 
-    const [unassigned, pendingQuotes, preRegistered, platelessVehicles] =
-      await Promise.all([
+    const [
+      openNotes,
+      unassigned,
+      pendingQuotes,
+      preRegistered,
+      platelessVehicles,
+    ] = await Promise.all([
+      loadOpenNotes(supabase, workshopId),
       supabase
         .from("financial_transactions")
         .select("id", { count: "exact", head: true })
@@ -352,6 +360,7 @@ export default async function DashboardPage() {
         .is("plate", null),
     ]);
 
+    notes = openNotes;
     todos = {
       unassignedTransactions: unassigned.count ?? 0,
       pendingQuotes: pendingQuotes.count ?? 0,
@@ -373,6 +382,8 @@ export default async function DashboardPage() {
     pendingExpenses,
     monthlyChartData,
     maxChartValue,
+    workshopId: profile?.workshop_id ?? null,
+    notes,
   };
 
   return <DashboardBoard data={data} />;

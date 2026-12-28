@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import {
-  CalendarBlank,
   WarningCircle,
   WhatsappLogo,
 } from "@phosphor-icons/react";
@@ -90,18 +89,7 @@ export function AgendaWidget({ data }: { data: DashboardData }) {
       </div>
 
       {data.weekAppointments.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center py-3 text-center">
-          <CalendarBlank
-            size={28}
-            weight="light"
-            className="mb-2 text-muted/40"
-            aria-hidden
-          />
-          <p className="text-sm font-medium text-foreground">
-            Nenhum agendamento esta semana
-          </p>
-          <p className="mt-0.5 text-xs text-muted">Adicione agendamentos na Agenda</p>
-        </div>
+        <p className="text-sm text-muted">Nenhum agendamento esta semana</p>
       ) : (
         <ul className="max-h-72 space-y-1 overflow-y-auto">
           {data.weekAppointments.map((appt) => {
@@ -212,134 +200,126 @@ export function CashflowWidget({ data }: { data: DashboardData }) {
   ].filter((item) => inDueAlertWindow(item, today));
   const overdueCount = dueAlerts.filter((item) => isOverdue(item, today)).length;
   const upcomingCount = dueAlerts.length - overdueCount;
+  const linhasReceber = unpaidOrders.map((order) => {
+    const dateStr =
+      (order.completed_at ?? order.opened_at)?.slice(0, 10) ?? null;
+    return {
+      id: order.id,
+      titulo: getClientName(order.clients),
+      detalhe: getServiceNames(order.service_order_items),
+      data: dateStr,
+      valor: Number(order.total_amount ?? 0),
+      vencida: isOverdue(
+        {
+          payment_status: order.payment_status,
+          due_date: order.due_date ?? dateStr,
+        },
+        today
+      ),
+    };
+  });
+  const linhasPagar = pendingExpenses.map((expense) => {
+    const due = expense.due_date || expense.transaction_date;
+    return {
+      id: expense.id,
+      titulo: expense.description,
+      detalhe: expense.category ?? "Despesa",
+      data: due,
+      valor: Number(expense.amount ?? 0),
+      vencida: isOverdue(
+        { payment_status: expense.payment_status, due_date: due },
+        today
+      ),
+    };
+  });
+
   return (
-    <div className="card-surface flex h-full min-h-0 flex-col">
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div className="card-surface">
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="section-title">Contas em aberto</h2>
-      {dueAlerts.length > 0 && (
-        <Link
-          href="/financeiro"
-          className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[12px] font-bold transition-opacity hover:opacity-80 ${
-            overdueCount > 0
-              ? "bg-danger/10 text-danger"
-              : "bg-warning/10 text-warning"
-          }`}
-        >
-          <WarningCircle size={11} weight="fill" aria-hidden />
-          {overdueCount > 0
-            ? `${overdueCount} vencida${overdueCount === 1 ? "" : "s"}`
-            : "Contas a vencer"}
-          {upcomingCount > 0
-            ? ` · ${upcomingCount} nos próximos 7 dias`
-            : ""}
-        </Link>
+        {dueAlerts.length > 0 && (
+          <Link
+            href="/financeiro"
+            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[12px] font-bold transition-opacity hover:opacity-80 ${
+              overdueCount > 0
+                ? "bg-danger/10 text-danger"
+                : "bg-warning/10 text-warning"
+            }`}
+          >
+            <WarningCircle size={11} weight="fill" aria-hidden />
+            {overdueCount > 0
+              ? `${overdueCount} vencida${overdueCount === 1 ? "" : "s"}`
+              : "Contas a vencer"}
+            {upcomingCount > 0 ? ` · ${upcomingCount} nos próximos 7 dias` : ""}
+          </Link>
+        )}
+      </div>
+
+      <div className="divide-y divide-border">
+        <ContasEmAberto titulo="A receber" linhas={linhasReceber} tom="text-success" />
+        <ContasEmAberto titulo="A pagar este mês" linhas={linhasPagar} tom="text-danger" />
+      </div>
+    </div>
+  );
+}
+
+type LinhaDeConta = {
+  id: string;
+  titulo: string;
+  detalhe: string;
+  data: string | null;
+  valor: number;
+  vencida: boolean;
+};
+
+/** Uma linha só quando não há nada: o cartão cresce com as contas, e não antes. */
+function ContasEmAberto({
+  titulo,
+  linhas,
+  tom,
+}: {
+  titulo: string;
+  linhas: LinhaDeConta[];
+  tom: string;
+}) {
+  return (
+    <div className="py-2 last:pb-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-sm text-foreground">{titulo}</h3>
+        {linhas.length === 0 ? (
+          <span className="text-sm text-muted">Nada</span>
+        ) : (
+          <span className={cn("text-sm font-semibold tabular-nums", tom)}>
+            {formatCurrency(linhas.reduce((soma, l) => soma + l.valor, 0))}
+          </span>
+        )}
+      </div>
+      {linhas.length > 0 && (
+        <ul className="mt-1 max-h-44 overflow-y-auto">
+          {linhas.map((linha) => (
+            <li
+              key={linha.id}
+              className="flex items-center justify-between gap-3 py-1.5"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-foreground">
+                  {linha.titulo}
+                </p>
+                <p className="truncate text-xs text-muted">
+                  {linha.vencida && (
+                    <span className="font-semibold text-danger">Vencido · </span>
+                  )}
+                  {linha.data ? `${formatShortDate(linha.data)} · ` : ""}
+                  {linha.detalhe}
+                </p>
+              </div>
+              <span className="shrink-0 text-sm tabular-nums text-foreground">
+                {formatCurrency(linha.valor)}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
-      </div>
-
-      <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-        <div className="flex min-h-0 flex-col sm:pr-4">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground">A receber</h3>
-            {unpaidOrders.length > 0 && (
-              <span className="rounded-full bg-success/10 px-2 py-0.5 text-[12px] font-semibold text-success">
-                {unpaidOrders.length}
-              </span>
-            )}
-          </div>
-          {unpaidOrders.length === 0 ? (
-            <p className="py-2 text-xs text-muted">Nada a receber</p>
-          ) : (
-            <ul className="max-h-56 divide-y divide-border overflow-y-auto">
-              {unpaidOrders.map((order) => {
-                const clientName = getClientName(order.clients);
-                const service = getServiceNames(order.service_order_items);
-                const dateStr = (order.completed_at ?? order.opened_at)?.slice(
-                  0,
-                  10
-                );
-                const overdue = isOverdue(
-                  { payment_status: order.payment_status, due_date: order.due_date ?? dateStr },
-                  today
-                );
-                return (
-                  <li
-                    key={order.id}
-                    className="flex items-center justify-between gap-3 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">
-                        {clientName}
-                        {overdue ? (
-                          <span className="ml-1.5 rounded-full bg-danger/10 px-1.5 py-0.5 text-[12px] font-bold text-danger">
-                            Vencido
-                          </span>
-                        ) : null}
-                      </p>
-                      <p className="truncate text-xs text-muted">
-                        {service}
-                        {dateStr ? ` · ${formatShortDate(dateStr)}` : ""}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-sm font-bold text-success">
-                      {formatCurrency(Number(order.total_amount ?? 0))}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        <div className="flex min-h-0 flex-col pt-3 sm:pl-4 sm:pt-0">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground">
-              A pagar este mês
-            </h3>
-            {pendingExpenses.length > 0 && (
-              <span className="rounded-full bg-danger/10 px-2 py-0.5 text-[12px] font-semibold text-danger">
-                {pendingExpenses.length}
-              </span>
-            )}
-          </div>
-          {pendingExpenses.length === 0 ? (
-            <p className="py-2 text-xs text-muted">Nada a pagar este mês</p>
-          ) : (
-            <ul className="max-h-56 divide-y divide-border overflow-y-auto">
-              {pendingExpenses.map((expense) => {
-                const due = expense.due_date || expense.transaction_date;
-                const overdue = isOverdue(
-                  { payment_status: expense.payment_status, due_date: due },
-                  today
-                );
-                return (
-                <li
-                  key={expense.id}
-                  className="flex items-center justify-between gap-3 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {expense.description}
-                      {overdue ? (
-                        <span className="ml-1.5 rounded-full bg-danger/10 px-1.5 py-0.5 text-[12px] font-bold text-danger">
-                          Vencido
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="truncate text-xs text-muted">
-                      {expense.category ?? "Despesa"}
-                      {due ? ` · ${formatShortDate(due)}` : ""}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-sm font-bold text-danger">
-                    {formatCurrency(Number(expense.amount ?? 0))}
-                  </span>
-                </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

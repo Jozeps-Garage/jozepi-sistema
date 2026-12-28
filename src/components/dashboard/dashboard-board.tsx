@@ -8,6 +8,7 @@ import {
   RevenueWidget,
   ServicesWidget,
 } from "@/components/dashboard/dashboard-widgets";
+import { NotesWidget } from "@/components/dashboard/notes-widget";
 import { TodoBell } from "@/components/dashboard/todo-bell";
 import type { DashboardData } from "@/lib/dashboard/types";
 
@@ -34,21 +35,38 @@ export function DashboardBoard({ data }: { data: DashboardData }) {
         <TodoBell data={data} />
       </div>
 
-      {/* No celular o que se deve vem antes da agenda; no computador a agenda
-          sobe para o lado do faturamento, onde sobra espaço. */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:grid-rows-[auto_1fr_auto] lg:gap-4">
-        <div className="col-span-2 lg:row-span-2">
-          <RevenueWidget data={data} />
+      {/* Duas colunas soltas, e não uma grade: cada cartão fica da altura do
+          que tem dentro, em vez de esticar para acompanhar o vizinho. As notas
+          pegam a sobra, que é onde espaço em branco serve para alguma coisa.
+
+          No celular as colunas se desfazem (`contents`) e a ordem é outra: as
+          notas primeiro, para dar de cara com elas, e o que se deve antes da
+          agenda. */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:gap-4">
+        <div className="contents lg:flex lg:min-w-0 lg:flex-[2] lg:flex-col lg:gap-4">
+          <div className="order-2">
+            <RevenueWidget data={data} />
+          </div>
+          <div className="order-3 grid grid-cols-2 gap-3 lg:gap-4">
+            <ServicesWidget data={data} />
+            <ClientsWidget data={data} />
+          </div>
         </div>
-        <div className="col-span-2 grid grid-cols-2 gap-3 lg:col-span-1 lg:gap-4">
-          <ServicesWidget data={data} />
-          <ClientsWidget data={data} />
-        </div>
-        <div className="order-last col-span-2 lg:order-none lg:col-span-1">
-          <AgendaWidget data={data} />
-        </div>
-        <div className="col-span-2 lg:col-span-3">
-          <CashflowWidget data={data} />
+        <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-4">
+          {data.workshopId && (
+            <div className="order-1 empty:hidden lg:flex-1">
+              <NotesWidget
+                workshopId={data.workshopId}
+                initialNotes={data.notes}
+              />
+            </div>
+          )}
+          <div className="order-4">
+            <CashflowWidget data={data} />
+          </div>
+          <div className="order-5">
+            <AgendaWidget data={data} />
+          </div>
         </div>
       </div>
     </div>
