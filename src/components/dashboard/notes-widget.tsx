@@ -176,13 +176,15 @@ export function NotesWidget({
                 {nota.body}
               </p>
               {/* Com mouse, só aparece ao passar por cima. No toque não existe
-                  "passar por cima", então fica sempre à vista. */}
+                  "passar por cima", então fica sempre à vista.
+                  Escondida por padrão e mostrada no hover, e não o contrário:
+                  com `not-group-hover` ela não sumia mais no Safari. */}
               <button
                 type="button"
                 onClick={() => void mudar({ nota, motivo: "Apagada" }, true)}
                 aria-label={`Apagar: ${nota.body}`}
                 title="Apagar nota"
-                className="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted transition-[color,opacity] duration-200 hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 [@media(hover:hover)]:not-group-hover/nota:not-focus-visible:opacity-0"
+                className="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted transition-[color,opacity] duration-200 hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/nota:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
               >
                 <Trash size={16} aria-hidden />
               </button>
