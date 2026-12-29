@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Plus } from "@phosphor-icons/react";
+import { Check, Plus, Trash } from "@phosphor-icons/react";
 import {
   NOTE_MAX_LENGTH,
   loadOpenNotes,
   type DashboardNote,
 } from "@/lib/dashboard/notes";
 import { createClient } from "@/lib/supabase/client";
+
+/** A última nota que saiu da lista, para o "Desfazer". */
+type Saida = { nota: DashboardNote; motivo: "Feita" | "Apagada" };
 
 function maisNovaPrimeiro(a: DashboardNote, b: DashboardNote) {
   return b.created_at.localeCompare(a.created_at);
@@ -23,7 +26,7 @@ export function NotesWidget({
   const supabase = useMemo(() => createClient(), []);
   const [notes, setNotes] = useState(initialNotes);
   const [texto, setTexto] = useState("");
-  const [ultimaFeita, setUltimaFeita] = useState<DashboardNote | null>(null);
+  const [ultimaSaida, setUltimaSaida] = useState<Saida | null>(null);
   const [erro, setErro] = useState("");
   // Conta as gravações. Uma leitura que começou antes de uma gravação traz a
   // lista velha, e aplicá-la faria a nota recém-feita reaparecer.
@@ -70,7 +73,10 @@ export function NotesWidget({
     setNotes((atuais) => [nova, ...(atuais ?? [])].sort(maisNovaPrimeiro));
   }
 
-  async function marcar(nota: DashboardNote, feita: boolean) {
+  // Feita e apagada gravam a mesma coisa: a nota sai da lista e continua no
+  // banco. É o que permite desfazer um clique errado na lixeira.
+  async function mudar(saida: Saida, sai: boolean) {
+    const { nota } = saida;
     const tirar = () =>
       setNotes((atuais) => (atuais ?? []).filter((n) => n.id !== nota.id));
     const devolver = () =>
@@ -81,8 +87,8 @@ export function NotesWidget({
       );
 
     setErro("");
-    setUltimaFeita(feita ? nota : null);
-    if (feita) tirar();
+    setUltimaSaida(sai ? saida : null);
+    if (sai) tirar();
     else devolver();
 
     gravacoes.current += 1;
@@ -90,7 +96,7 @@ export function NotesWidget({
     // "ok" mesmo sem ter gravado.
     const { error } = await supabase
       .from("dashboard_notes")
-      .update({ done_at: feita ? new Date().toISOString() : null })
+      .update({ done_at: sai ? new Date().toISOString() : null })
       .eq("id", nota.id)
       .select("id")
       .single();
@@ -98,8 +104,8 @@ export function NotesWidget({
 
     if (error) {
       setErro("Não deu para salvar. Tente de novo.");
-      setUltimaFeita(feita ? null : nota);
-      if (feita) devolver();
+      setUltimaSaida(sai ? null : saida);
+      if (sai) devolver();
       else tirar();
     }
   }
@@ -155,10 +161,10 @@ export function NotesWidget({
       {notes.length > 0 && (
         <ul className="mt-2 max-h-72 divide-y divide-border overflow-y-auto">
           {notes.map((nota) => (
-            <li key={nota.id} className="flex items-start">
+            <li key={nota.id} className="group/nota flex items-start">
               <button
                 type="button"
-                onClick={() => void marcar(nota, true)}
+                onClick={() => void mudar({ nota, motivo: "Feita" }, true)}
                 aria-label={`Marcar como feita: ${nota.body}`}
                 className="group -ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
@@ -169,18 +175,31 @@ export function NotesWidget({
               <p className="min-w-0 flex-1 py-3 text-sm leading-5 text-foreground [overflow-wrap:anywhere]">
                 {nota.body}
               </p>
+              {/* Com mouse, só aparece ao passar por cima. No toque não existe
+                  "passar por cima", então fica sempre à vista. */}
+              <button
+                type="button"
+                onClick={() => void mudar({ nota, motivo: "Apagada" }, true)}
+                aria-label={`Apagar: ${nota.body}`}
+                title="Apagar nota"
+                className="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted transition-[color,opacity] duration-200 hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 [@media(hover:hover)]:not-group-hover/nota:not-focus-visible:opacity-0"
+              >
+                <Trash size={16} aria-hidden />
+              </button>
             </li>
           ))}
         </ul>
       )}
 
       <div aria-live="polite">
-        {ultimaFeita && (
+        {ultimaSaida && (
           <p className="mt-2 flex items-center gap-2 text-xs text-muted">
-            <span className="min-w-0 truncate">Feita: {ultimaFeita.body}</span>
+            <span className="min-w-0 truncate">
+              {ultimaSaida.motivo}: {ultimaSaida.nota.body}
+            </span>
             <button
               type="button"
-              onClick={() => void marcar(ultimaFeita, false)}
+              onClick={() => void mudar(ultimaSaida, false)}
               className="min-h-8 shrink-0 font-medium text-premium-ink transition-opacity hover:opacity-70"
             >
               Desfazer
