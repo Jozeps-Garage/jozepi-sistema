@@ -224,7 +224,8 @@ export function mapearParaFormulario(input: {
       .filter((item) => item.descricao?.trim())
       .map((item) => ({
         description: item.descricao.trim(),
-        quantity: String(item.quantidade || 1),
+        // Vírgula: o formulário lê ponto como milhar, e 1.5 viraria 15.
+        quantity: String(item.quantidade || 1).replace(".", ","),
         unitAmount: formatMoneyInput(item.valor_unitario || 0),
       })),
     emDuvida: nota.em_duvida ?? [],

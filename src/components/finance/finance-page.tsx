@@ -60,12 +60,19 @@ import {
 } from "@/components/finance/revenue-expense-chart";
 import { NfseDialog, type NfseInvoice } from "@/components/finance/nfse-dialog";
 import { StockKindIcon } from "@/components/products/stock-kind-icon";
+import {
+  aoDigitarNome,
+  destinoDaLinha,
+  produtoDeMesmoNome,
+  sugerirProdutos,
+} from "@/lib/products/linha-da-nota";
 import { productFromInvoiceLine } from "@/lib/products/stock-entry";
 import { saveSupabaseProduct } from "@/lib/products/supabase-catalog";
 import { loadStockItems, recordMovement } from "@/lib/products/stock-repo";
 import {
   STOCK_KIND_LABEL,
   STOCK_KIND_OPTIONS,
+  type StockItem,
   type StockKind,
 } from "@/lib/products/stock";
 import { SupplierQuickForm } from "@/components/suppliers/supplier-quick-form";
@@ -464,6 +471,8 @@ interface TransactionItem {
   volumeMl: string;
   /** Já entrou no estoque: impede somar a mesma compra duas vezes. */
   stockApplied?: boolean;
+  /** Produto a cadastrar ao salvar. Só existe enquanto o formulário está aberto. */
+  novoTipo?: StockKind;
 }
 
 /** Nome curto para a grade de quatro colunas do "criar como". */
@@ -490,6 +499,37 @@ interface StockProduct {
   totalCost: string;
   /** Quantas embalagens há hoje. */
   onHand: number;
+}
+
+/** Apagar a despesa não desfaz a compra no estoque, e quem apaga precisa saber. */
+function stockStaysNote(entries: { items?: TransactionItem[] }[]) {
+  const entered = entries.some((entry) =>
+    entry.items?.some((item) => item.productId && item.stockApplied)
+  );
+  return entered
+    ? " Os produtos que entraram no estoque por ele continuam lá; se a compra não existiu, corrija a quantidade em Produtos."
+    : "";
+}
+
+const STOCK_PRODUCT_COLUMNS =
+  "id, name, volume_ml, total_cost, kind, on_hand, package_volume_ml";
+
+function stockProductFromRow(row: Record<string, unknown>): StockProduct {
+  return {
+    id: String(row.id),
+    name: String(row.name ?? ""),
+    kind: stockKindOf(row.kind),
+    // O volume por embalagem é o do modelo novo; volume_ml ainda carrega o
+    // total antigo em produto que ninguém editou desde a 047.
+    volumeMl:
+      row.package_volume_ml !== null && row.package_volume_ml !== undefined
+        ? String(row.package_volume_ml)
+        : typeof row.volume_ml === "string"
+          ? row.volume_ml
+          : "",
+    totalCost: typeof row.total_cost === "string" ? row.total_cost : "",
+    onHand: Number(row.on_hand ?? 0) || 0,
+  };
 }
 
 interface TransactionForm {
@@ -3613,6 +3653,7 @@ function transactionItemsToRow(items: TransactionItem[]) {
 function ProductPicker({
   item,
   products,
+  locked = false,
   onPick,
   onType,
   onCreate,
@@ -3620,25 +3661,22 @@ function ProductPicker({
 }: {
   item: TransactionItem;
   products: StockProduct[];
+  /** A compra já entrou no estoque: trocar o produto aqui não a moveria. */
+  locked?: boolean;
   onPick: (product: StockProduct) => void;
   onType: (description: string) => void;
-  /** Cadastra o produto na hora. Devolve mensagem de erro, ou nada. */
-  onCreate?: (name: string, kind: StockKind) => Promise<string | void>;
+  /** Marca a linha como produto novo, que é cadastrado ao salvar. */
+  onCreate?: (name: string, kind: StockKind) => void;
   /** Marca a linha como serviço: fica no texto e não vai para o estoque. */
   onService?: (name: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [creating, setCreating] = useState<StockKind | null>(null);
-  const [createError, setCreateError] = useState<string | null>(null);
   const closeTimeoutRef = useRef<number | null>(null);
 
-  const matches = useMemo(() => {
-    const term = item.description.trim().toLowerCase();
-    const base = term
-      ? products.filter((product) => product.name.toLowerCase().includes(term))
-      : products;
-    return base.slice(0, 8);
-  }, [item.description, products]);
+  const matches = useMemo(
+    () => sugerirProdutos(item.description, products),
+    [item.description, products]
+  );
 
   useEffect(() => {
     return () => {
@@ -3646,33 +3684,15 @@ function ProductPicker({
     };
   }, []);
 
-  const exactPick =
-    item.productId &&
-    products.find((product) => product.id === item.productId)?.name ===
-      item.description.trim();
+  const linked = products.some((product) => product.id === item.productId);
 
   const typed = item.description.trim();
   // Nome que já existe no catálogo não vira botão de criar: seria produto
   // duplicado, e a sugestão de cima já resolve.
-  const existe = products.some(
-    (product) => product.name.trim().toLowerCase() === typed.toLowerCase()
-  );
+  const existe = produtoDeMesmoNome(typed, products) !== null;
   const temAtalhoDeCriar = Boolean(onCreate ?? onService);
   // Nome vazio ou já cadastrado: o atalho aparece, mas sem o que fazer.
   const podeCriar = typed.length > 0 && !existe;
-
-  async function handleCreate(kind: StockKind) {
-    if (!onCreate || creating) return;
-    setCreating(kind);
-    setCreateError(null);
-    const message = await onCreate(typed, kind);
-    setCreating(null);
-    if (typeof message === "string" && message) {
-      setCreateError(message);
-      return;
-    }
-    setOpen(false);
-  }
 
   return (
     <div
@@ -3699,13 +3719,13 @@ function ProductPicker({
           placeholder="Comece a digitar e escolha do estoque"
           compact
           suffix={
-            exactPick ? (
+            linked || item.novoTipo ? (
               <Package size={14} weight={FINANCE_ICON_WEIGHT} aria-hidden />
             ) : undefined
           }
         />
       </div>
-      {open && (products.length > 0 || temAtalhoDeCriar) && (
+      {open && !locked && (products.length > 0 || temAtalhoDeCriar) && (
         <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-72 overflow-y-auto rounded-lg border border-border bg-card p-1.5 shadow-card-hover">
           {/* Atalho de cadastrar na primeira linha, como no dropdown de
               fornecedor: quem vai criar não precisa descobrir que pode. */}
@@ -3720,7 +3740,7 @@ function ProductPicker({
                   ? "Escreva o nome no campo acima e escolha a categoria."
                   : existe
                     ? "Esse nome já está no estoque — escolha na lista abaixo."
-                    : "Escolha a categoria para cadastrar na hora."}
+                    : "O produto é cadastrado quando a despesa for salva."}
               </p>
               <div className="mt-1.5 grid grid-cols-4 gap-1">
                 {onService && (
@@ -3732,7 +3752,7 @@ function ProductPicker({
                         <Wrench size={11} weight={FINANCE_ICON_WEIGHT} aria-hidden />
                       </span>
                     }
-                    disabled={!podeCriar || creating !== null}
+                    disabled={!podeCriar}
                     onClick={() => {
                       onService(typed);
                       setOpen(false);
@@ -3746,23 +3766,20 @@ function ProductPicker({
                       label={STOCK_KIND_SHORT[option.value]}
                       hint={`Cadastra como ${STOCK_KIND_LABEL[option.value].toLowerCase()}`}
                       chip={<StockKindIcon kind={option.value} size={22} />}
-                      loading={creating === option.value}
-                      disabled={!podeCriar || creating !== null}
-                      onClick={() => void handleCreate(option.value)}
+                      disabled={!podeCriar}
+                      onClick={() => {
+                        onCreate(typed, option.value);
+                        setOpen(false);
+                      }}
                     />
                   ))}
               </div>
-              {createError && (
-                <p className="pt-1.5 text-[12px] font-medium text-danger">
-                  {createError}
-                </p>
-              )}
             </div>
           )}
 
           {matches.length === 0 ? (
             <p className="px-2.5 py-2 text-xs text-muted">
-              Nada no estoque com esse nome.
+              Nada parecido no estoque.
             </p>
           ) : (
             matches.map((product) => (
@@ -3853,14 +3870,12 @@ function CreateChoice({
   label,
   hint,
   chip,
-  loading = false,
   disabled = false,
   onClick,
 }: {
   label: string;
   hint: string;
   chip: React.ReactNode;
-  loading?: boolean;
   disabled?: boolean;
   onClick: () => void;
 }) {
@@ -3875,10 +3890,40 @@ function CreateChoice({
       className="flex flex-col items-center gap-1 rounded-md px-1 py-2 transition-colors hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
     >
       {chip}
-      <span className="text-[12px] font-semibold text-muted">
-        {loading ? "Criando…" : label}
-      </span>
+      <span className="text-[12px] font-semibold text-muted">{label}</span>
     </button>
+  );
+}
+
+/**
+ * Para onde vai a linha da nota. Sem isto, uma linha solta salvava igual às
+ * outras e a falta só aparecia em Produtos, dias depois.
+ */
+function DestinoNoEstoque({
+  item,
+  products,
+}: {
+  item: TransactionItem;
+  products: StockProduct[];
+}) {
+  const destino = destinoDaLinha(item, products);
+  if (destino === "vazia") return null;
+  const texto = {
+    entra: "Entra no estoque ao salvar.",
+    novo: `Produto novo (${item.novoTipo ? STOCK_KIND_SHORT[item.novoTipo].toLowerCase() : ""}): é cadastrado e entra no estoque ao salvar.`,
+    jaEntrou:
+      "Já está no estoque. Para corrigir quantidade ou preço de lá, abra o produto em Produtos.",
+    servico: "Serviço: fica só na nota.",
+    fora: "Não entra no estoque. Se for produto, toque no nome e escolha ou crie.",
+  }[destino];
+  return (
+    <p
+      className={`mt-1 text-xs ${
+        destino === "fora" ? "font-medium text-warning" : "text-muted"
+      }`}
+    >
+      {texto}
+    </p>
   );
 }
 
@@ -3920,12 +3965,13 @@ function TransactionFormCard({
   onManageCategories,
   onCreateSupplier,
   stockProducts = [],
-  onCreateStockProduct,
+  stockEntry = false,
   loading,
   error,
   buttonLabel,
   allowInstallments = false,
   allowItems = false,
+  amountFollowsItems = true,
   embedded = false,
   sharedFieldsOnly = false,
   invoiceReader,
@@ -3948,19 +3994,19 @@ function TransactionFormCard({
   /** Catálogo para sugerir nas linhas da nota. Vazio: só texto livre. */
   stockProducts?: StockProduct[];
   /** Cadastra o produto pelo próprio dropdown. Erro volta como mensagem. */
-  onCreateStockProduct?: (input: {
-    name: string;
-    kind: StockKind;
-    volumeMl: string;
-    unitAmount: string;
-    date: string;
-  }) => Promise<StockProduct | string>;
+  /** Linha de produto alimenta o estoque ao salvar. */
+  stockEntry?: boolean;
   loading: boolean;
   error: string | null;
   buttonLabel: string;
   allowInstallments?: boolean;
   /** Lista de itens, como as linhas de uma nota fiscal. */
   allowItems?: boolean;
+  /**
+   * O valor segue a soma dos itens. Falso ao editar uma parcela: os itens são
+   * da compra inteira, e somá-los ali poria o total no lugar da parcela.
+   */
+  amountFollowsItems?: boolean;
   embedded?: boolean;
   /** Edição do parcelamento inteiro: valor, datas e status são de cada parcela. */
   sharedFieldsOnly?: boolean;
@@ -3999,14 +4045,20 @@ function TransactionFormCard({
       item.uiKey === uiKey ? { ...item, ...patch } : item
     );
     // O valor do lançamento segue a soma da nota. Continua editável depois,
-    // para quem precisa somar frete ou abater desconto.
+    // para quem precisa somar frete ou abater desconto. Mexer só no nome não
+    // muda conta nenhuma: o frete já somado à mão fica onde está.
+    const changesValue = "quantity" in patch || "unitAmount" in patch;
+    if (!amountFollowsItems || !changesValue) {
+      onChange({ items });
+      return;
+    }
     const amount = formatMoneyInput(sumTransactionItems(items));
     onChange({ items, amount, ...regenerate({ amount }) });
   }
 
   function removeItem(uiKey: string) {
     const items = form.items.filter((item) => item.uiKey !== uiKey);
-    if (items.length === 0) {
+    if (items.length === 0 || !amountFollowsItems) {
       onChange({ items });
       return;
     }
@@ -4155,7 +4207,7 @@ function TransactionFormCard({
           }
         >
           {form.items.length > 0 && (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {form.items.map((item) => {
                 const quantity = parseFilterAmount(item.quantity) ?? 1;
                 const linkedProduct = item.productId
@@ -4166,136 +4218,139 @@ function TransactionFormCard({
                 // Mililitro é coisa de líquido engarrafado. Pano, máquina e
                 // mão de obra não têm volume, e o campo aberto só convidava a
                 // preencher um número que não quer dizer nada.
-                const volumeMatters = linkedProduct
-                  ? linkedProduct.kind === "liquido"
-                  : !isService;
+                const kind = linkedProduct?.kind ?? item.novoTipo;
+                const volumeMatters = kind ? kind === "liquido" : !isService;
                 return (
-                  <div
-                    key={item.uiKey}
-                    className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <ProductPicker
-                        item={item}
-                        products={stockProducts}
-                        onType={(description) =>
-                          // Digitou por cima: a linha deixa de apontar para o
-                          // produto do estoque até escolher de novo.
-                          updateItem(item.uiKey, { description, productId: "" })
-                        }
-                        onService={(name) =>
-                          // Serviço não tem saldo: fica na nota e o diálogo
-                          // de estoque não pergunta sobre esta linha.
-                          updateItem(item.uiKey, {
-                            description: name,
-                            productId: "",
-                            volumeMl: "",
-                            stockApplied: true,
-                          })
-                        }
-                        onCreate={
-                          onCreateStockProduct
-                            ? async (name, kind) => {
-                                const created = await onCreateStockProduct({
-                                  name,
-                                  kind,
-                                  volumeMl: item.volumeMl,
-                                  unitAmount: item.unitAmount,
-                                  date: form.date,
-                                });
-                                if (typeof created === "string") return created;
-                                updateItem(item.uiKey, {
-                                  description: created.name,
-                                  productId: created.id,
-                                  volumeMl: created.volumeMl,
-                                });
-                              }
-                            : undefined
-                        }
-                        onPick={(product) =>
-                          updateItem(item.uiKey, {
-                            description: product.name,
-                            productId: product.id,
-                            volumeMl:
-                              product.kind === "liquido" ? product.volumeMl : "",
-                            // Só sugere o custo se o campo ainda está vazio.
-                            // O catálogo guarda "89"; o campo quer "89,00".
-                            unitAmount:
-                              item.unitAmount.trim() ||
-                              (parseFilterAmount(product.totalCost) !== null
-                                ? formatMoneyInput(parseFilterAmount(product.totalCost)!)
-                                : ""),
-                          })
-                        }
-                      />
+                  <div key={item.uiKey}>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-2">
+                      <div className="min-w-0 flex-1">
+                        <ProductPicker
+                          item={item}
+                          products={stockProducts}
+                          locked={Boolean(item.productId && item.stockApplied)}
+                          onType={(description) =>
+                            updateItem(
+                              item.uiKey,
+                              aoDigitarNome(item, description, stockProducts)
+                            )
+                          }
+                          onService={(name) =>
+                            // Serviço não tem saldo: fica na nota e não passa
+                            // pelo estoque.
+                            updateItem(item.uiKey, {
+                              description: name,
+                              productId: "",
+                              volumeMl: "",
+                              stockApplied: true,
+                              novoTipo: undefined,
+                            })
+                          }
+                          onCreate={
+                            stockEntry
+                              ? (name, novoTipo) =>
+                                  updateItem(item.uiKey, {
+                                    description: name,
+                                    productId: "",
+                                    stockApplied: undefined,
+                                    novoTipo,
+                                  })
+                              : undefined
+                          }
+                          onPick={(product) =>
+                            updateItem(item.uiKey, {
+                              description: product.name,
+                              productId: product.id,
+                              // Quem estava como serviço ou produto novo volta a
+                              // ser uma compra pendente deste produto.
+                              stockApplied: undefined,
+                              novoTipo: undefined,
+                              volumeMl:
+                                product.kind === "liquido" ? product.volumeMl : "",
+                              // Só sugere o custo se o campo ainda está vazio.
+                              // O catálogo guarda "89"; o campo quer "89,00".
+                              ...(!item.unitAmount.trim() &&
+                              parseFilterAmount(product.totalCost) !== null
+                                ? {
+                                    unitAmount: formatMoneyInput(
+                                      parseFilterAmount(product.totalCost)!
+                                    ),
+                                  }
+                                : {}),
+                            })
+                          }
+                        />
+                      </div>
+                      {/* No celular os quatro campos não cabem lado a lado sem
+                          cortar o valor: ML, Qtd e a lixeira em cima, os dois
+                          valores embaixo, meio a meio. */}
+                      <div className="flex flex-wrap items-end gap-2 sm:flex-nowrap">
+                        <div className="order-1 min-w-0 flex-1 basis-20 sm:order-none sm:w-20 sm:flex-none sm:basis-auto">
+                          <Input
+                            id={`item-${item.uiKey}-ml`}
+                            label="ML"
+                            inputMode="decimal"
+                            value={volumeMatters ? item.volumeMl : ""}
+                            onChange={(event) =>
+                              updateItem(item.uiKey, { volumeMl: event.target.value })
+                            }
+                            placeholder={volumeMatters ? "500" : "—"}
+                            disabled={!volumeMatters}
+                            compact
+                          />
+                        </div>
+                        <div className="order-2 min-w-0 flex-1 basis-20 sm:order-none sm:w-16 sm:flex-none sm:basis-auto">
+                          <Input
+                            id={`item-${item.uiKey}-qtd`}
+                            label="Qtd"
+                            inputMode="decimal"
+                            value={item.quantity}
+                            onChange={(event) =>
+                              updateItem(item.uiKey, { quantity: event.target.value })
+                            }
+                            compact
+                          />
+                        </div>
+                        {/* Mais largo que os vizinhos: "Valor unitário" por
+                            extenso não cabe em 7rem sem quebrar em duas linhas,
+                            e a linha toda é alinhada pela base dos campos. */}
+                        <div className="order-4 min-w-0 basis-[calc(50%-0.25rem)] sm:order-none sm:w-36 sm:basis-auto">
+                          <Input
+                            id={`item-${item.uiKey}-valor`}
+                            label="Valor unitário"
+                            prefix="R$"
+                            inputMode="decimal"
+                            value={item.unitAmount}
+                            onChange={(event) =>
+                              updateItem(item.uiKey, { unitAmount: event.target.value })
+                            }
+                            compact
+                            className="pl-9"
+                          />
+                        </div>
+                        <div className="order-5 min-w-0 basis-[calc(50%-0.25rem)] sm:order-none sm:w-32 sm:basis-auto">
+                          <ItemTotalInput
+                            id={`item-${item.uiKey}-total`}
+                            quantity={quantity}
+                            unitAmount={item.unitAmount}
+                            onChangeTotal={(unitAmount) =>
+                              updateItem(item.uiKey, { unitAmount })
+                            }
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeItem(item.uiKey)}
+                          className="order-3 mb-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-danger transition-colors hover:bg-danger/10 sm:order-none"
+                          aria-label={`Remover ${item.description || "item"}`}
+                          title="Remover item"
+                        >
+                          <Trash size={15} weight={FINANCE_ICON_WEIGHT} aria-hidden />
+                        </button>
+                      </div>
                     </div>
-                    {/* No celular os quatro campos não cabem lado a lado sem
-                        cortar o valor: ML, Qtd e a lixeira em cima, os dois
-                        valores embaixo, meio a meio. */}
-                    <div className="flex flex-wrap items-end gap-2 sm:flex-nowrap">
-                      <div className="order-1 min-w-0 flex-1 basis-20 sm:order-none sm:w-20 sm:flex-none sm:basis-auto">
-                        <Input
-                          id={`item-${item.uiKey}-ml`}
-                          label="ML"
-                          inputMode="decimal"
-                          value={volumeMatters ? item.volumeMl : ""}
-                          onChange={(event) =>
-                            updateItem(item.uiKey, { volumeMl: event.target.value })
-                          }
-                          placeholder={volumeMatters ? "500" : "—"}
-                          disabled={!volumeMatters}
-                          compact
-                        />
-                      </div>
-                      <div className="order-2 min-w-0 flex-1 basis-20 sm:order-none sm:w-16 sm:flex-none sm:basis-auto">
-                        <Input
-                          id={`item-${item.uiKey}-qtd`}
-                          label="Qtd"
-                          inputMode="decimal"
-                          value={item.quantity}
-                          onChange={(event) =>
-                            updateItem(item.uiKey, { quantity: event.target.value })
-                          }
-                          compact
-                        />
-                      </div>
-                      {/* Mais largo que os vizinhos: "Valor unitário" por
-                          extenso não cabe em 7rem sem quebrar em duas linhas,
-                          e a linha toda é alinhada pela base dos campos. */}
-                      <div className="order-4 min-w-0 basis-[calc(50%-0.25rem)] sm:order-none sm:w-36 sm:basis-auto">
-                        <Input
-                          id={`item-${item.uiKey}-valor`}
-                          label="Valor unitário"
-                          prefix="R$"
-                          inputMode="decimal"
-                          value={item.unitAmount}
-                          onChange={(event) =>
-                            updateItem(item.uiKey, { unitAmount: event.target.value })
-                          }
-                          compact
-                          className="pl-9"
-                        />
-                      </div>
-                      <div className="order-5 min-w-0 basis-[calc(50%-0.25rem)] sm:order-none sm:w-32 sm:basis-auto">
-                        <ItemTotalInput
-                          id={`item-${item.uiKey}-total`}
-                          quantity={quantity}
-                          unitAmount={item.unitAmount}
-                          onChangeTotal={(unitAmount) =>
-                            updateItem(item.uiKey, { unitAmount })
-                          }
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removeItem(item.uiKey)}
-                        className="order-3 mb-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-danger transition-colors hover:bg-danger/10 sm:order-none"
-                        aria-label={`Remover ${item.description || "item"}`}
-                        title="Remover item"
-                      >
-                        <Trash size={15} weight={FINANCE_ICON_WEIGHT} aria-hidden />
-                      </button>
-                    </div>
+                    {stockEntry && (
+                      <DestinoNoEstoque item={item} products={stockProducts} />
+                    )}
                   </div>
                 );
               })}
@@ -4762,7 +4817,15 @@ export function FinancePage() {
       discountType: sugestao.discountValue ? sugestao.discountType : prev.discountType,
       surchargeValue: sugestao.surchargeValue || prev.surchargeValue,
       items: sugestao.itens.length
-        ? sugestao.itens.map((item) => ({ ...createTransactionItem(), ...item }))
+        ? sugestao.itens.map((item) => {
+            const linha = { ...createTransactionItem(), ...item };
+            // Produto com o mesmo nome já sai ligado; o resto fica avisado na
+            // própria linha, esperando escolher ou criar.
+            return {
+              ...linha,
+              ...aoDigitarNome(linha, item.description, stockProducts),
+            };
+          })
         : prev.items,
     }));
   }
@@ -4865,9 +4928,7 @@ export function FinancePage() {
         // Só o que a linha da nota precisa: nome, volume, custo e saldo.
         supabase
           .from("products")
-          .select(
-            "id, name, volume_ml, total_cost, kind, on_hand, package_volume_ml"
-          )
+          .select(STOCK_PRODUCT_COLUMNS)
           .eq("workshop_id", profileWorkshopId)
           .order("name", { ascending: true }),
         supabase
@@ -4957,21 +5018,7 @@ export function FinancePage() {
     } else {
       setStockProducts(
         ((productsResult.data as Record<string, unknown>[] | null) ?? []).map(
-          (row) => ({
-            id: String(row.id),
-            name: String(row.name ?? ""),
-            kind: stockKindOf(row.kind),
-            // O volume por embalagem é o do modelo novo; volume_ml ainda
-            // carrega o total antigo em produto que ninguém editou desde a 047.
-            volumeMl:
-              row.package_volume_ml !== null && row.package_volume_ml !== undefined
-                ? String(row.package_volume_ml)
-                : typeof row.volume_ml === "string"
-                  ? row.volume_ml
-                  : "",
-            totalCost: typeof row.total_cost === "string" ? row.total_cost : "",
-            onHand: Number(row.on_hand ?? 0) || 0,
-          })
+          stockProductFromRow
         )
       );
     }
@@ -5443,6 +5490,9 @@ export function FinancePage() {
     { value: categoryFilterAll, label: "Sem fornecedor" },
     ...supplierChoices,
   ];
+  const editingInstallment =
+    (transactionEntries.find((entry) => entry.id === editingExpenseId)
+      ?.installmentTotal ?? 0) > 1;
   const activeAccountOptions = accounts
     .filter((account) => account.active)
     .map((account) => ({ value: account.id, label: account.name }));
@@ -5977,7 +6027,7 @@ export function FinancePage() {
       }
 
       if (type === "despesa") {
-        await runStockEntry(transactionId, form.items, form.date);
+        await runStockEntry(transactionId, form.items, form.date, supplierId);
       }
 
       try {
@@ -6026,6 +6076,7 @@ export function FinancePage() {
       }
 
       const groupId = crypto.randomUUID();
+      const items = transactionItemsToRow(form.items);
       const rows = drafts.map((row, index) => ({
         workshop_id: workshopId,
         type: "despesa" as const,
@@ -6040,16 +6091,24 @@ export function FinancePage() {
         // dá para corrigir depois no card do lançamento.
         effective_date: row.paid ? row.dueDate : null,
         due_date: row.dueDate,
-        notes: row.notes.trim() || null,
+        // A observação da compra vai com a primeira parcela, junto com os itens:
+        // repetidos em todas, a mesma compra entraria no estoque a cada edição.
+        notes:
+          [row.notes.trim(), index === 0 ? form.notes.trim() : ""]
+            .filter(Boolean)
+            .join("\n") || null,
+        items: index === 0 ? items : [],
+        invoice_number: form.invoiceNumber.trim() || null,
         transaction_date: form.date,
         installment_group_id: groupId,
         installment_number: index + 1,
         installment_total: count,
       }));
 
-      const { error: groupError } = await supabase
+      const { data: insertedRows, error: groupError } = await supabase
         .from("financial_transactions")
-        .insert(rows);
+        .insert(rows)
+        .select("id, installment_number");
 
       setSaving(false);
       if (groupError) {
@@ -6061,6 +6120,11 @@ export function FinancePage() {
         );
         return;
       }
+
+      const first = (insertedRows ?? []).find(
+        (row) => row.installment_number === 1
+      );
+      if (first) await runStockEntry(String(first.id), form.items, form.date, supplierId);
 
       void loadFinanceData();
       closeManualForm(type);
@@ -6126,7 +6190,7 @@ export function FinancePage() {
     }
 
     if (type === "despesa") {
-      await runStockEntry(insertedRow.id, form.items, form.date);
+      await runStockEntry(insertedRow.id, form.items, form.date, supplierId);
     }
 
     try {
@@ -7085,53 +7149,97 @@ export function FinancePage() {
    * tiver na hora de salvar. Por isso roda depois de salvar, e não no clique
    * da categoria: ali o valor e o ml ainda nem foram digitados.
    *
-   * Devolve os itens com as linhas já marcadas, ou nulo se nada entrou.
+   * Produto novo também só é cadastrado aqui. Criado no clique, ele ficava no
+   * estoque zerado quando a despesa era cancelada ou o nome, corrigido.
+   *
+   * Devolve as linhas já marcadas mesmo quando para no meio: o que entrou
+   * precisa ficar registrado, senão salvar de novo daria entrada outra vez.
    */
   async function applyItemsToStock(
     transactionId: string,
     items: TransactionItem[],
-    purchaseDate: string
-  ): Promise<TransactionItem[] | null> {
-    if (!workshopId) return null;
-    const pending = items.filter(
-      (item) => item.productId && !item.stockApplied
-    );
-    if (pending.length === 0) return null;
+    purchaseDate: string,
+    supplierId: string | null
+  ): Promise<{ items: TransactionItem[]; changed: boolean; failure: string | null }> {
+    const done = new Map<string, TransactionItem>();
+    let failure: string | null = null;
+    const isPending = (item: TransactionItem) =>
+      !item.stockApplied &&
+      (item.productId || (item.novoTipo && item.description.trim()));
 
-    // Saldo do banco, não da tela: a lista do lançamento não acompanha baixa
-    // nem conferência feitas em Produtos enquanto a despesa estava aberta.
-    const stock = await loadStockItems(supabase, workshopId);
-    const applied = new Set<string>();
+    if (workshopId && items.some(isPending)) {
+      try {
+        // Saldo do banco, não da tela: a lista do lançamento não acompanha
+        // baixa nem conferência feitas em Produtos com a despesa aberta.
+        const stock: Pick<
+          StockItem,
+          "id" | "name" | "onHand" | "packageVolumeMl"
+        >[] = await loadStockItems(supabase, workshopId);
 
-    for (const item of pending) {
-      const product = stock.find((row) => row.id === item.productId);
-      if (!product) continue;
-      const quantity = parseFilterAmount(item.quantity) ?? 1;
-      if (quantity <= 0) continue;
+        for (const item of items.filter(isPending)) {
+          const quantity = parseFilterAmount(item.quantity) ?? 1;
+          if (quantity <= 0) continue;
 
-      await recordMovement(
-        supabase,
-        workshopId,
-        product.onHand,
-        {
-          productId: product.id,
-          kind: "entrada",
-          quantity,
-          occurredOn: purchaseDate,
-          unitCost: parseFilterAmount(item.unitAmount) || null,
-          packageVolumeMl: parseFilterAmount(item.volumeMl) || null,
-          transactionId,
-          notes: "Compra lançada na despesa",
-        },
-        product.packageVolumeMl
-      );
-      applied.add(item.uiKey);
+          let product = item.productId
+            ? stock.find((row) => row.id === item.productId)
+            : // Já cadastrado por outra linha da mesma nota, ou por fora.
+              produtoDeMesmoNome(item.description, stock);
+          if (!product && item.novoTipo) {
+            const created = productFromInvoiceLine({
+              name: item.description,
+              quantity: 1,
+              volumeMl: parseFilterAmount(item.volumeMl) ?? 0,
+              unitAmount: parseFilterAmount(item.unitAmount) ?? 0,
+              kind: item.novoTipo,
+              purchaseDate,
+              supplierId: supplierId ?? undefined,
+            });
+            await saveSupabaseProduct(supabase, workshopId, created);
+            product = {
+              id: created.id,
+              name: created.name,
+              onHand: 0,
+              packageVolumeMl: created.packageVolumeMl ?? null,
+            };
+            stock.push(product);
+          }
+          if (!product) continue;
+
+          // O saldo novo fica na lista: a nota pode trazer o mesmo produto em
+          // duas linhas, e a segunda soma sobre a primeira.
+          product.onHand = await recordMovement(
+            supabase,
+            workshopId,
+            product.onHand,
+            {
+              productId: product.id,
+              kind: "entrada",
+              quantity,
+              occurredOn: purchaseDate,
+              unitCost: parseFilterAmount(item.unitAmount) || null,
+              packageVolumeMl: parseFilterAmount(item.volumeMl) || null,
+              transactionId,
+              notes: "Compra lançada na despesa",
+            },
+            product.packageVolumeMl
+          );
+          done.set(item.uiKey, {
+            ...item,
+            productId: product.id,
+            novoTipo: undefined,
+            stockApplied: true,
+          });
+        }
+      } catch (err) {
+        failure = err instanceof Error ? err.message : "erro desconhecido";
+      }
     }
 
-    if (applied.size === 0) return null;
-    return items.map((item) =>
-      applied.has(item.uiKey) ? { ...item, stockApplied: true } : item
-    );
+    return {
+      items: items.map((item) => done.get(item.uiKey) ?? item),
+      changed: done.size > 0,
+      failure,
+    };
   }
 
   /**
@@ -7142,23 +7250,37 @@ export function FinancePage() {
   async function runStockEntry(
     transactionId: string,
     items: TransactionItem[],
-    purchaseDate: string
+    purchaseDate: string,
+    supplierId: string | null
   ) {
-    try {
-      const nextItems = await applyItemsToStock(transactionId, items, purchaseDate);
-      if (!nextItems) return;
+    const result = await applyItemsToStock(
+      transactionId,
+      items,
+      purchaseDate,
+      supplierId
+    );
+    let failure = result.failure;
+
+    if (result.changed) {
       const { error: itemsError } = await supabase
         .from("financial_transactions")
-        .update({ items: transactionItemsToRow(nextItems) })
+        .update({ items: transactionItemsToRow(result.items) })
         .eq("id", transactionId)
         .eq("workshop_id", workshopId);
-      if (itemsError) throw new Error(itemsError.message);
-    } catch (err) {
-      setError(
-        `Despesa salva, mas o estoque não recebeu a compra: ${
-          err instanceof Error ? err.message : "erro desconhecido"
-        }`
-      );
+      failure = failure ?? itemsError?.message ?? null;
+      // Produto novo e saldo mudaram: a próxima despesa precisa enxergá-los.
+      if (workshopId) {
+        const { data } = await supabase
+          .from("products")
+          .select(STOCK_PRODUCT_COLUMNS)
+          .eq("workshop_id", workshopId)
+          .order("name");
+        if (data) setStockProducts(data.map(stockProductFromRow));
+      }
+    }
+
+    if (failure) {
+      setError(`Despesa salva, mas faltou produto entrar no estoque: ${failure}`);
     }
   }
 
@@ -7167,54 +7289,6 @@ export function FinancePage() {
    * aparece. O tipo vem da página: em Receitas nasce receita, em Despesas
    * despesa — não há o que escolher. Já sai selecionada.
    */
-  /**
-   * Cadastra o produto sem sair do lançamento.
-   *
-   * Nasce com saldo zero: quem move o estoque é a entrada da compra, em
-   * "Lançar no estoque" — assim a compra fica registrada no histórico em vez
-   * de o produto aparecer já cheio, vindo do nada.
-   */
-  async function handleCreateStockProduct(input: {
-    name: string;
-    kind: StockKind;
-    volumeMl: string;
-    unitAmount: string;
-    date: string;
-  }): Promise<StockProduct | string> {
-    if (!workshopId) return "Oficina não encontrada. Recarregue a página.";
-    const name = input.name.trim();
-    if (!name) return "Dê um nome ao produto.";
-
-    try {
-      const created = productFromInvoiceLine({
-        name,
-        quantity: 1,
-        volumeMl: parseFilterAmount(input.volumeMl) ?? 0,
-        unitAmount: parseFilterAmount(input.unitAmount) ?? 0,
-        kind: input.kind,
-        purchaseDate: input.date,
-      });
-      await saveSupabaseProduct(supabase, workshopId, created);
-
-      const stock: StockProduct = {
-        id: created.id,
-        name: created.name,
-        kind: input.kind,
-        volumeMl: created.packageVolumeMl ? String(created.packageVolumeMl) : "",
-        totalCost: created.totalCost,
-        onHand: 0,
-      };
-      setStockProducts((prev) =>
-        [...prev, stock].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
-      );
-      return stock;
-    } catch (err) {
-      return err instanceof Error
-        ? err.message
-        : "Não foi possível cadastrar o produto.";
-    }
-  }
-
   async function handleCreateCategory(name: string, type: TransactionType) {
     const trimmed = name.trim();
     const repeated = categories.find(
@@ -7711,7 +7785,7 @@ export function FinancePage() {
                   supplierOptions={expenseSupplierOptions}
                   onCreateSupplier={() => setSupplierFormOpen(true)}
                   stockProducts={stockProducts}
-                  onCreateStockProduct={handleCreateStockProduct}
+                  stockEntry
                   loading={savingExpense}
                   error={expenseError}
                   buttonLabel="Salvar despesa"
@@ -7747,7 +7821,8 @@ export function FinancePage() {
                       supplierOptions={expenseSupplierOptions}
                       onCreateSupplier={() => setSupplierFormOpen(true)}
                       stockProducts={stockProducts}
-                      onCreateStockProduct={handleCreateStockProduct}
+                      stockEntry
+                      amountFollowsItems={!editingInstallment}
                       loading={savingExpense}
                       error={expenseError}
                       buttonLabel={
@@ -8293,7 +8368,7 @@ export function FinancePage() {
           deleteConfirm?.type === "wholeInstallment"
             ? `Apagar as ${deleteConfirm.entries.length} parcelas deste lançamento? ${
                 deleteConfirm.entries.filter((item) => item.paymentStatus === "pago").length
-              } já estão pagas e também serão apagadas.`
+              } já estão pagas e também serão apagadas.${stockStaysNote(deleteConfirm.entries)}`
             : ""
         }
         confirmLabel="Excluir parcelamento"
@@ -8350,7 +8425,7 @@ export function FinancePage() {
                 }
                 return deleteConfirm.entry.kind === "automatic"
                   ? "Deseja apagar esta receita gerada pela Agenda?"
-                  : "Deseja apagar este lançamento?";
+                  : `Deseja apagar este lançamento?${stockStaysNote([deleteConfirm.entry])}`;
               })()
             : ""
         }

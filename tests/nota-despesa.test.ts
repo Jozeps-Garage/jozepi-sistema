@@ -210,3 +210,17 @@ describe("bloco do arquivo", () => {
     );
   });
 });
+
+describe("itens da nota", () => {
+  it("quantidade quebrada vai com vírgula, que é como o formulário lê", () => {
+    const sugestao = mapearParaFormulario({
+      nota: nota({
+        itens: [{ descricao: "Pano por quilo", quantidade: 1.5, valor_unitario: 40 }],
+      }),
+      fornecedores: FORNECEDORES,
+      categorias: CATEGORIAS,
+      hoje: HOJE,
+    });
+    assert.equal(sugestao.itens[0].quantity, "1,5");
+  });
+});
