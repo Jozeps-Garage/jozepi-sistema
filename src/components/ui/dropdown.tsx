@@ -17,6 +17,8 @@ interface DropdownProps {
   onChange: (value: string) => void;
   placeholder?: string;
   id?: string;
+  /** O nome do campo para o leitor de tela, quando ele não aparece escrito. */
+  ariaLabel?: string;
   disabled?: boolean;
   className?: string;
   actionLabel?: string;
@@ -49,6 +51,7 @@ export function Dropdown({
   onChange,
   placeholder = "Selecione uma opção",
   id,
+  ariaLabel,
   disabled = false,
   className,
   actionLabel,
@@ -202,7 +205,7 @@ export function Dropdown({
             autoFocus
             disabled={creatingBusy}
             placeholder={createPlaceholder}
-            className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted/60 focus:outline-none disabled:opacity-60"
+            className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base text-foreground placeholder:text-muted/60 focus:outline-none disabled:opacity-60 sm:text-sm"
           />
           <button
             type="button"
@@ -261,6 +264,9 @@ export function Dropdown({
         type="button"
         disabled={disabled}
         aria-haspopup="listbox"
+        aria-label={
+          ariaLabel ? `${ariaLabel}: ${selectedOption?.label ?? placeholder}` : undefined
+        }
         aria-expanded={open && !closing}
         onClick={toggleDropdown}
         className={cn(
@@ -308,7 +314,7 @@ export function Dropdown({
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder={searchPlaceholder}
                 autoFocus
-                className="w-full rounded-md border border-border bg-input py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                className="w-full rounded-md border border-border bg-input py-2 pl-9 pr-3 text-base text-foreground placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 sm:text-sm"
               />
             </div>
           )}

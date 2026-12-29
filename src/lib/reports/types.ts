@@ -15,8 +15,6 @@ export interface WorkshopInfo {
   timezone: string;
 }
 
-export type RevenueKind = "automatic" | "manual";
-
 /** Um serviço da OS, com o que foi cobrado por ele. */
 export interface ReportServiceItem {
   name: string;
@@ -25,45 +23,21 @@ export interface ReportServiceItem {
   subtotal: number;
 }
 
-export interface ReportRevenueEntry {
-  id: string;
-  date: string;
-  clientId: string | null;
-  clientName: string;
-  /** Os nomes juntos, para a coluna da tela e a planilha. */
-  serviceName: string;
-  /** Um por serviço da OS: é o que o comprovante abre em linhas. */
-  items: ReportServiceItem[];
-  category: string;
-  kind: RevenueKind;
-  amount: number;
-  sequentialNumber: number | null;
-}
-
-export interface ReportExpenseEntry {
-  id: string;
-  date: string;
-  description: string;
-  supplierName: string;
-  category: string;
-  amount: number;
-  sequentialNumber: number | null;
-}
-
-export interface ReportsSourceData {
-  workshop: WorkshopInfo;
-  clients: ReportClient[];
-  revenueEntries: ReportRevenueEntry[];
-  expenseEntries: ReportExpenseEntry[];
-}
-
 export type ReportTransactionType = "receita" | "despesa";
 
 export interface ReportTransactionRow {
   id: string;
   type: ReportTransactionType;
+  /**
+   * Dia em que o dinheiro entrou ou saiu, o mesmo que o Financeiro usa. No que
+   * ainda não foi pago, o dia em que vence.
+   */
   date: string;
+  /** Dia do serviço ou da compra: é o que vai no comprovante do cliente. */
+  feitoEm: string;
+  pago: boolean;
   clientId: string | null;
+  /** O cliente na receita, o fornecedor na despesa. Vazio: despesa sem um. */
   clientName: string;
   description: string;
   category: string;
@@ -71,4 +45,10 @@ export interface ReportTransactionRow {
   sequentialNumber: number | null;
   /** Vazio na despesa e na receita avulsa: elas não têm serviços por baixo. */
   items: ReportServiceItem[];
+}
+
+export interface ReportsSourceData {
+  workshop: WorkshopInfo;
+  clients: ReportClient[];
+  rows: ReportTransactionRow[];
 }

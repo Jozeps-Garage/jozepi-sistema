@@ -1,57 +1,80 @@
 import * as XLSX from "xlsx";
-import { formatCurrency } from "@/lib/utils/format";
 import { formatSequentialNumber } from "@/lib/reports/sequential-number";
+import { pdfFileSlug } from "@/lib/pdf/brand";
 import type { ReportsListExportPayload } from "@/lib/reports/export-data";
 
-type SheetRow = (string | number)[];
+const FORMATO_DINHEIRO = '"R$" #,##0.00;[Red]-"R$" #,##0.00';
+const FORMATO_DATA = "dd/mm/yyyy";
 
-function autoWidth(rows: SheetRow[]) {
-  const widths: number[] = [];
-  rows.forEach((row) => {
-    row.forEach((cell, i) => {
-      const length = String(cell ?? "").length;
-      widths[i] = Math.max(widths[i] ?? 10, Math.min(length + 2, 42));
-    });
-  });
-  return widths.map((w) => ({ wch: w }));
+type Celula = string | number | XLSX.CellObject;
+
+function dinheiro(valor: number): XLSX.CellObject {
+  return { t: "n", v: Math.round(valor * 100) / 100, z: FORMATO_DINHEIRO };
 }
 
-function buildTransactionsSheet(payload: ReportsListExportPayload) {
-  const { workshop } = payload.meta;
-  const rows: SheetRow[] = [
-    [workshop.name],
-    ["Relatório de Lançamentos"],
-    [`Período: ${payload.meta.periodLabel}`],
-    [`Cliente: ${payload.meta.clientLabel}`],
-    [`Gerado em: ${payload.meta.generatedAtLabel}`],
+/**
+ * A data como o Excel a guarda, em dias desde 1900. Passando `Date`, o fuso de
+ * quem exporta entra na conta e o dia pode sair o da véspera.
+ */
+function data(dia: string): XLSX.CellObject {
+  const [ano, mes, d] = dia.split("-").map(Number);
+  return { t: "n", v: Date.UTC(ano, mes - 1, d) / 86_400_000 + 25_569, z: FORMATO_DATA };
+}
+
+/**
+ * Valor e data vão como número, não como texto: assim dá para somar, filtrar e
+ * ordenar na planilha. Despesa vai negativa, para a coluna somar o lucro.
+ */
+export function montarPlanilha(payload: ReportsListExportPayload) {
+  const { resumo } = payload;
+  const linhas: Celula[][] = [
+    [payload.workshop.name],
+    [`Período: ${payload.periodLabel}`],
+    ...(payload.clientLabel ? [[`Cliente: ${payload.clientLabel}`]] : []),
+    [`Gerado em ${payload.generatedAtLabel}`],
     [],
-    ["Total no período", formatCurrency(payload.total)],
-    ["Lançamentos", payload.rows.length],
+    ["Receitas", dinheiro(resumo.receitas)],
+    ...(payload.clientLabel
+      ? []
+      : [
+          ["Despesas", dinheiro(-resumo.despesas)],
+          ["Lucro líquido", dinheiro(resumo.lucro)],
+        ]),
     [],
-    ["Data", "Nº", "Cliente", "Serviço", "Categoria", "Valor"],
-    ...payload.rows.map((r) => [
-      r.date,
-      formatSequentialNumber(r.type, r.sequentialNumber),
-      r.client,
-      r.description,
-      r.category,
-      formatCurrency(r.amount),
-    ]),
+    [
+      "Pago em",
+      "Feito em",
+      "Nº",
+      "Tipo",
+      "Cliente ou fornecedor",
+      "Descrição",
+      "Categoria",
+      "Valor",
+    ],
+    ...[...payload.receitas, ...payload.despesas]
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((row) => [
+        data(row.date),
+        data(row.feitoEm),
+        formatSequentialNumber(row.type, row.sequentialNumber),
+        row.type === "receita" ? "Receita" : "Despesa",
+        row.clientName,
+        row.description,
+        row.category,
+        dinheiro(row.type === "receita" ? row.amount : -row.amount),
+      ]),
   ];
-  const sheet = XLSX.utils.aoa_to_sheet(rows);
-  sheet["!cols"] = autoWidth(rows);
+
+  const sheet = XLSX.utils.aoa_to_sheet(linhas);
+  sheet["!cols"] = [14, 14, 9, 10, 32, 42, 16, 15].map((wch) => ({ wch }));
   return sheet;
 }
 
 export function exportReportsToExcel(payload: ReportsListExportPayload) {
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, buildTransactionsSheet(payload), "Lançamentos");
-
-  const fileSlug = payload.meta.periodLabel
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-");
-
-  XLSX.writeFile(workbook, `relatorio-${fileSlug}.xlsx`);
+  XLSX.utils.book_append_sheet(workbook, montarPlanilha(payload), "Lançamentos");
+  XLSX.writeFile(
+    workbook,
+    `relatorio-${pdfFileSlug(payload.clientLabel ? `${payload.clientLabel} ${payload.periodLabel}` : payload.periodLabel)}.xlsx`
+  );
 }

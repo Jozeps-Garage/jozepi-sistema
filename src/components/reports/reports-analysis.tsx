@@ -1,15 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CaretDown, CaretUp } from "@phosphor-icons/react";
+import { Alternador } from "@/components/reports/alternador";
 import {
   analyzeReports,
   porAtendimentos,
   porQuantidade,
-  type ClientTally,
-  type ServiceTally,
 } from "@/lib/reports/analysis";
 import type { ReportTransactionRow } from "@/lib/reports/types";
+import { cn } from "@/lib/utils/cn";
 import { formatCurrency } from "@/lib/utils/format";
 
 /** Quantas linhas aparecem antes de "Ver todos". */
@@ -17,271 +16,166 @@ const PREVIA = 8;
 
 type Ordem = "receita" | "quantidade";
 
-function BotaoDeOrdem({
-  ordem,
-  onChange,
-  rotuloQuantidade,
-}: {
-  ordem: Ordem;
-  onChange: (ordem: Ordem) => void;
-  rotuloQuantidade: string;
-}) {
-  return (
-    <div className="flex shrink-0 rounded-md border border-border p-0.5">
-      {(
-        [
-          ["receita", "Por receita"],
-          ["quantidade", rotuloQuantidade],
-        ] as const
-      ).map(([valor, rotulo]) => (
-        <button
-          key={valor}
-          type="button"
-          onClick={() => onChange(valor)}
-          aria-pressed={ordem === valor}
-          className={`rounded px-2 py-1 text-[12px] font-semibold transition-colors ${
-            ordem === valor
-              ? "bg-primary text-white"
-              : "text-muted hover:text-foreground"
-          }`}
-        >
-          {rotulo}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Linha({
-  posicao,
-  nome,
-  detalhe,
-  valor,
-  fatia,
-}: {
-  posicao: number;
+interface Item {
+  id: string;
   nome: string;
-  detalhe: string;
-  valor: string;
-  fatia: number;
-}) {
-  return (
-    <li className="flex items-center gap-3 py-2">
-      <span className="w-5 shrink-0 text-xs font-semibold tabular-nums text-muted">
-        {posicao}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-foreground">{nome}</p>
-        <div className="mt-1 flex items-center gap-2">
-          {/* A barra é só proporção dentro da lista: dá para ver quem puxa a
-              receita sem ter que comparar número com número. */}
-          <span className="h-1 flex-1 overflow-hidden rounded-full bg-border">
-            <span
-              className="block h-full rounded-full bg-primary"
-              style={{ width: `${Math.max(fatia * 100, 2)}%` }}
-            />
-          </span>
-          <span className="shrink-0 text-xs text-muted">{detalhe}</span>
-        </div>
-      </div>
-      <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
-        {valor}
-      </span>
-    </li>
-  );
+  vezes: number;
+  receita: number;
 }
 
-function Cartao({
+function Ranking({
   titulo,
   descricao,
-  vazio,
-  total,
-  acao,
-  children,
+  itens,
+  ordem,
+  onOrdem,
+  rotuloVezes,
+  verTodos,
 }: {
   titulo: string;
   descricao: string;
-  vazio: boolean;
-  total: number;
-  acao?: React.ReactNode;
-  children: React.ReactNode;
+  /** Já na ordem escolhida. */
+  itens: Item[];
+  ordem: Ordem;
+  onOrdem: (ordem: Ordem) => void;
+  rotuloVezes: string;
+  verTodos: string;
 }) {
-  return (
-    <div className="card-surface flex flex-col">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-foreground">{titulo}</h2>
-          <p className="mt-0.5 text-xs text-muted">{descricao}</p>
-        </div>
-        {acao}
-      </div>
-      {vazio ? (
-        <p className="py-6 text-center text-xs text-muted">
-          Nada no período e filtro selecionados.
-        </p>
-      ) : (
-        <>
-          <ul className="mt-3 divide-y divide-border">{children}</ul>
-          <p className="mt-3 border-t border-border pt-2 text-right text-xs text-muted">
-            {total} no total
-          </p>
-        </>
-      )}
-    </div>
-  );
-}
-
-function VerTodos({
-  aberto,
-  quantidade,
-  rotulo,
-  onToggle,
-}: {
-  aberto: boolean;
-  quantidade: number;
-  rotulo: string;
-  onToggle: () => void;
-}) {
-  if (quantidade <= PREVIA) return null;
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className="mt-2 flex w-full items-center justify-center gap-1 rounded-md py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/5"
-    >
-      {aberto ? (
-        <>
-          <CaretUp size={12} weight="bold" aria-hidden />
-          Mostrar menos
-        </>
-      ) : (
-        <>
-          <CaretDown size={12} weight="bold" aria-hidden />
-          Ver todos os {quantidade} {rotulo}
-        </>
-      )}
-    </button>
-  );
-}
-
-export function ReportsAnalysis({ rows }: { rows: ReportTransactionRow[] }) {
-  const analise = useMemo(() => analyzeReports(rows), [rows]);
-  const [ordem, setOrdem] = useState<Ordem>("receita");
-  const [ordemClientes, setOrdemClientes] = useState<Ordem>("receita");
-  const [todosServicos, setTodosServicos] = useState(false);
-  const [todosClientes, setTodosClientes] = useState(false);
-
-  const servicos: ServiceTally[] =
-    ordem === "receita" ? analise.servicos : porQuantidade(analise.servicos);
-  const clientes: ClientTally[] =
-    ordemClientes === "receita"
-      ? analise.clientes
-      : porAtendimentos(analise.clientes);
-
-  const servicosVisiveis = todosServicos ? servicos : servicos.slice(0, PREVIA);
-  const clientesVisiveis = todosClientes ? clientes : clientes.slice(0, PREVIA);
-
+  const [aberto, setAberto] = useState(false);
+  const medida = (item: Item) => (ordem === "receita" ? item.receita : item.vezes);
   // A barra compara com o primeiro da lista, que é o mais alto na ordem atual.
-  const maiorReceitaServico = servicos[0]?.receita ?? 0;
-  const maiorQuantidade = Math.max(...servicos.map((s) => s.quantidade), 0);
-  const maiorGastoCliente = Math.max(...clientes.map((c) => c.receita), 0);
-  const maiorAtendimentos = Math.max(...clientes.map((c) => c.atendimentos), 0);
-
-  const totalDeServicosFeitos = servicos.reduce((t, s) => t + s.quantidade, 0);
+  const maior = itens.length > 0 ? medida(itens[0]) : 0;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Cartao
-        titulo="Serviços"
-        descricao={`${totalDeServicosFeitos} ${
-          totalDeServicosFeitos === 1 ? "serviço feito" : "serviços feitos"
-        } no período`}
-        vazio={servicos.length === 0}
-        total={servicos.length}
-        acao={
-          <BotaoDeOrdem
-            ordem={ordem}
-            onChange={setOrdem}
-            rotuloQuantidade="Por quantidade"
-          />
-        }
-      >
-        {servicosVisiveis.map((servico, indice) => (
-          <Linha
-            key={servico.name}
-            posicao={indice + 1}
-            nome={servico.name}
-            detalhe={`${servico.quantidade}x`}
-            valor={formatCurrency(servico.receita)}
-            fatia={
-              ordem === "receita"
-                ? maiorReceitaServico > 0
-                  ? servico.receita / maiorReceitaServico
-                  : 0
-                : maiorQuantidade > 0
-                  ? servico.quantidade / maiorQuantidade
-                  : 0
-            }
-          />
-        ))}
-        <VerTodos
-          aberto={todosServicos}
-          quantidade={servicos.length}
-          rotulo="serviços"
-          onToggle={() => setTodosServicos((v) => !v)}
+    <section className="overflow-hidden rounded-[0.875rem] border border-border/65 bg-card shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 pb-2 pt-4 sm:px-5">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-foreground">{titulo}</h2>
+          <p className="text-sm text-muted">{descricao}</p>
+        </div>
+        <Alternador
+          rotulo={`Ordem de ${titulo.toLowerCase()}`}
+          opcoes={[
+            { value: "receita", label: "Por receita" },
+            { value: "quantidade", label: rotuloVezes },
+          ]}
+          valor={ordem}
+          onChange={onOrdem}
+          className="w-full sm:w-auto"
         />
-      </Cartao>
+      </div>
+      <ol>
+        {(aberto ? itens : itens.slice(0, PREVIA)).map((item) => (
+          <li key={item.id} className="px-4 py-2 sm:px-5">
+            <div className="flex items-baseline justify-between gap-4">
+              <p className="min-w-0 text-sm text-foreground">
+                {item.nome}{" "}
+                <span className="whitespace-nowrap text-muted tabular-nums">
+                  {item.vezes}x
+                </span>
+              </p>
+              <p className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
+                {formatCurrency(item.receita)}
+              </p>
+            </div>
+            {/* A barra é só proporção dentro da lista: dá para ver quem puxa a
+                receita sem ter que comparar número com número. */}
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-border/70">
+              <div
+                className="h-full rounded-full bg-primary"
+                style={{
+                  width: `${maior > 0 ? Math.max((medida(item) / maior) * 100, 1) : 0}%`,
+                }}
+              />
+            </div>
+          </li>
+        ))}
+      </ol>
+      {itens.length > PREVIA ? (
+        <button
+          type="button"
+          onClick={() => setAberto((atual) => !atual)}
+          className="mt-1 min-h-11 w-full border-t border-border/60 text-sm font-medium text-primary transition-colors hover:bg-background"
+        >
+          {aberto ? "Mostrar menos" : `Ver todos os ${itens.length} ${verTodos}`}
+        </button>
+      ) : (
+        <div className="h-3" />
+      )}
+    </section>
+  );
+}
 
-      <Cartao
-        titulo="Clientes"
-        descricao={
-          ordemClientes === "receita"
-            ? "Quem mais gastou na oficina"
-            : "Quem mais apareceu na oficina"
-        }
-        vazio={clientes.length === 0}
-        total={clientes.length}
-        acao={
-          <BotaoDeOrdem
+/** O que mais rende e quem mais vem, do período escolhido. */
+export function ReportsAnalysis({
+  rows,
+  mostrarClientes,
+}: {
+  rows: ReportTransactionRow[];
+  /** Falso com um cliente escolhido: a lista teria só ele. */
+  mostrarClientes: boolean;
+}) {
+  const analise = useMemo(() => analyzeReports(rows), [rows]);
+  const [ordemServicos, setOrdemServicos] = useState<Ordem>("receita");
+  const [ordemClientes, setOrdemClientes] = useState<Ordem>("receita");
+
+  const servicos = (
+    ordemServicos === "receita" ? analise.servicos : porQuantidade(analise.servicos)
+  ).map((servico) => ({
+    id: servico.name,
+    nome: servico.name,
+    vezes: servico.quantidade,
+    receita: servico.receita,
+  }));
+  const clientes = (
+    ordemClientes === "receita" ? analise.clientes : porAtendimentos(analise.clientes)
+  ).map((cliente) => ({
+    id: cliente.clientId ?? `nome:${cliente.name}`,
+    nome: cliente.name,
+    vezes: cliente.atendimentos,
+    receita: cliente.receita,
+  }));
+  const feitos = servicos.reduce((total, servico) => total + servico.vezes, 0);
+
+  if (analise.receitaTotal === 0 && servicos.length === 0) return null;
+
+  return (
+    <>
+      <div
+        className={cn(
+          "grid items-start gap-3",
+          mostrarClientes && servicos.length > 0 && "lg:grid-cols-2"
+        )}
+      >
+        {servicos.length > 0 && (
+          <Ranking
+            titulo="Serviços"
+            descricao={`${feitos} ${feitos === 1 ? "feito" : "feitos"} no período`}
+            itens={servicos}
+            ordem={ordemServicos}
+            onOrdem={setOrdemServicos}
+            rotuloVezes="Por quantidade"
+            verTodos="serviços"
+          />
+        )}
+        {mostrarClientes && (
+          <Ranking
+            titulo="Clientes"
+            descricao={`${clientes.length} ${clientes.length === 1 ? "atendido" : "atendidos"} no período`}
+            itens={clientes}
             ordem={ordemClientes}
-            onChange={setOrdemClientes}
-            rotuloQuantidade="Por visitas"
+            onOrdem={setOrdemClientes}
+            rotuloVezes="Por visitas"
+            verTodos="clientes"
           />
-        }
-      >
-        {clientesVisiveis.map((cliente, indice) => (
-          <Linha
-            key={cliente.clientId ?? cliente.name}
-            posicao={indice + 1}
-            nome={cliente.name}
-            detalhe={`${cliente.atendimentos}x`}
-            valor={formatCurrency(cliente.receita)}
-            fatia={
-              ordemClientes === "receita"
-                ? maiorGastoCliente > 0
-                  ? cliente.receita / maiorGastoCliente
-                  : 0
-                : maiorAtendimentos > 0
-                  ? cliente.atendimentos / maiorAtendimentos
-                  : 0
-            }
-          />
-        ))}
-        <VerTodos
-          aberto={todosClientes}
-          quantidade={clientes.length}
-          rotulo="clientes"
-          onToggle={() => setTodosClientes((v) => !v)}
-        />
-      </Cartao>
-
+        )}
+      </div>
       {analise.receitaSemServico > 0 && (
-        <p className="text-xs text-muted lg:col-span-2">
-          {formatCurrency(analise.receitaSemServico)} da receita do período veio
-          de lançamentos manuais, sem OS por baixo, então não entra na conta por
-          serviço — mas entra na dos clientes.
+        <p className="mt-2 px-1 text-xs text-muted">
+          {formatCurrency(analise.receitaSemServico)} da receita não tem serviço
+          informado, então fica fora da lista de serviços.
         </p>
       )}
-    </div>
+    </>
   );
 }

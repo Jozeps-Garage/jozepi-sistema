@@ -5,6 +5,7 @@ export interface ServiceTally {
   name: string;
   /** Soma das quantidades, não das OS: duas lavagens numa OS contam duas. */
   quantidade: number;
+  /** O que entrou de verdade: o desconto da OS é repartido entre os serviços. */
   receita: number;
 }
 
@@ -23,8 +24,8 @@ export interface ReportsAnalysis {
   /**
    * Quanto da receita não está aberto em serviços.
    *
-   * Receita lançada à mão não tem OS por baixo, então não aparece na conta por
-   * serviço. Sem este número, as duas listas não fecham entre si e dá para
+   * Receita lançada à mão, ou OS sem serviço com preço, não aparece na conta
+   * por serviço. Sem este número, as duas listas não fecham entre si e dá para
    * concluir errado que faltou serviço.
    */
   receitaSemServico: number;
@@ -46,21 +47,24 @@ export function analyzeReports(rows: ReportTransactionRow[]): ReportsAnalysis {
   for (const row of receitas) {
     receitaTotal += row.amount;
 
-    if (row.items.length === 0) receitaSemServico += row.amount;
+    // Numa OS de 730 fechada por 650, cada serviço leva a sua parte dos 650.
+    // Somando o preço cheio, os serviços rendiam mais do que entrou.
+    const precoCheio = row.items.reduce((t, item) => t + item.subtotal, 0);
+    const parte = precoCheio > 0 ? row.amount / precoCheio : 0;
+    if (precoCheio <= 0) receitaSemServico += row.amount;
 
     for (const item of row.items) {
       const nome = item.name.trim();
-      if (!nome) continue;
       const k = chave(nome);
       const atual = porServico.get(k);
       if (atual) {
         atual.quantidade += item.quantity;
-        atual.receita += item.subtotal;
+        atual.receita += item.subtotal * parte;
       } else {
         porServico.set(k, {
           name: nome,
           quantidade: item.quantity,
-          receita: item.subtotal,
+          receita: item.subtotal * parte,
         });
       }
     }

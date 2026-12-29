@@ -124,10 +124,12 @@ export function getReportRange(
   }
 
   if (period === "custom") {
-    return {
-      start: customStart ? startOfDay(parseLocalDate(customStart)) : startOfDay(baseDate),
-      end: customEnd ? endOfDay(parseLocalDate(customEnd)) : endOfDay(baseDate),
-    };
+    // Início depois do fim é troca de campo: vale o intervalo entre os dois, em
+    // vez de uma página zerada sem explicação.
+    const [de, ate] = [customStart, customEnd]
+      .map((data) => (data ? parseLocalDate(data) : baseDate))
+      .sort((a, b) => a.getTime() - b.getTime());
+    return { start: startOfDay(de), end: endOfDay(ate) };
   }
 
   return { start: startOfMonth(baseDate), end: endOfMonth(baseDate) };
@@ -143,6 +145,14 @@ export function formatShortDate(date: string) {
   const parsed = parseLocalDate(date);
   const day = String(parsed.getDate()).padStart(2, "0");
   return `${day}/${String(parsed.getMonth() + 1).padStart(2, "0")}/${parsed.getFullYear()}`;
+}
+
+/** As datas do período, como aparecem no topo da página e nos arquivos. */
+export function rotuloDoPeriodo(period: ReportPeriod, range: DateRange) {
+  const inicio = formatShortDate(dateKey(range.start));
+  const fim = formatShortDate(dateKey(range.end));
+  if (period === "allTime") return `Desde o começo até ${fim}`;
+  return inicio === fim ? inicio : `${inicio} a ${fim}`;
 }
 
 export function formatDayMonth(date: Date) {

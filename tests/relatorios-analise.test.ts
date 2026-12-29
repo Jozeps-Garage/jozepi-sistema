@@ -14,6 +14,8 @@ function receita(
     id,
     type: "receita",
     date: "2026-12-01",
+    feitoEm: "2026-12-01",
+    pago: true,
     clientId,
     clientName,
     description: items.map((i) => i.name).join(", "),
@@ -29,6 +31,8 @@ function despesa(id: string, amount: number): ReportTransactionRow {
     id,
     type: "despesa",
     date: "2026-12-01",
+    feitoEm: "2026-12-01",
+    pago: true,
     clientId: null,
     clientName: "Fornecedor",
     description: "Compra",
@@ -159,4 +163,37 @@ test("porAtendimentos ordena por visitas, não por gasto", async () => {
   );
   // não mexe na lista recebida
   assert.deepEqual(clientes.map((c) => c.name), ["Gastador", "Assíduo"]);
+});
+
+test("o desconto da OS sai dos serviços, que somam o que entrou", () => {
+  const r = analyzeReports([
+    receita("a", "c1", "Valdemir", 600, [
+      { name: "Polimento", quantity: 1, subtotal: 600 },
+      { name: "Lavagem", quantity: 1, subtotal: 200 },
+    ]),
+  ]);
+
+  assert.deepEqual(
+    r.servicos.map((s) => [s.name, s.receita]),
+    [["Polimento", 450], ["Lavagem", 150]]
+  );
+  assert.equal(r.receitaSemServico, 0);
+});
+
+test("serviço de cortesia conta como feito, sem render nada", () => {
+  const r = analyzeReports([
+    receita("a", "c1", "Giliar", 0, [{ name: "Lavagem", quantity: 1, subtotal: 250 }]),
+  ]);
+
+  assert.equal(r.servicos[0].quantidade, 1);
+  assert.equal(r.servicos[0].receita, 0);
+});
+
+test("serviço sem preço não some com o dinheiro da OS", () => {
+  const r = analyzeReports([
+    receita("a", "c1", "Luan", 120, [{ name: "Lavagem", quantity: 1, subtotal: 0 }]),
+  ]);
+
+  assert.equal(r.servicos[0].quantidade, 1);
+  assert.equal(r.receitaSemServico, 120);
 });

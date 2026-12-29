@@ -1,33 +1,20 @@
 import { formatShortDate } from "@/lib/reports/date-range";
-import { sumReportAmount } from "@/lib/reports/data";
+import { ajusteDaOS, resumir, type ResumoDoPeriodo } from "@/lib/reports/linhas";
 import { formatGeneratedAt } from "@/lib/timezone";
 import type {
   ReportClient,
   ReportTransactionRow,
-  ReportTransactionType,
   WorkshopInfo,
-  ReportServiceItem,
 } from "@/lib/reports/types";
-
-export interface ReportsExportMeta {
-  workshop: WorkshopInfo;
-  periodLabel: string;
-  clientLabel: string;
-  generatedAtLabel: string;
-}
 
 export interface ReportsReceiptRow {
   sequentialNumber: number | null;
-  type: ReportTransactionType;
   date: string;
-  description: string;
-  amount: number;
-  /** Um por serviço da OS. Vazio: o comprovante usa a descrição e o total. */
-  items: ReportServiceItem[];
+  /** Um por serviço da OS, e o desconto ou acréscimo por último. */
+  linhas: { texto: string; valor: number }[];
 }
 
 export interface ReportsReceiptGroup {
-  clientId: string | null;
   clientName: string;
   clientPhone: string | null;
   clientDocument: string | null;
@@ -37,99 +24,107 @@ export interface ReportsReceiptGroup {
 }
 
 export interface ReportsReceiptPayload {
-  meta: ReportsExportMeta;
+  workshop: WorkshopInfo;
+  generatedAtLabel: string;
+  /** Os dias dos serviços, não o período escolhido na tela. */
+  datas: string;
+  referenteA: string;
   groups: ReportsReceiptGroup[];
   grandTotal: number;
 }
 
 export interface ReportsListExportPayload {
-  meta: ReportsExportMeta;
-  rows: {
-    sequentialNumber: number | null;
-    type: ReportTransactionType;
-    date: string;
-    client: string;
-    description: string;
-    category: string;
-    amount: number;
-  }[];
-  total: number;
+  workshop: WorkshopInfo;
+  generatedAtLabel: string;
+  periodLabel: string;
+  /** Só quando a tela está filtrada por um. */
+  clientLabel: string | null;
+  resumo: ResumoDoPeriodo;
+  receitas: ReportTransactionRow[];
+  despesas: ReportTransactionRow[];
 }
 
-function buildGeneratedAtLabel(timeZone: string) {
-  return formatGeneratedAt(new Date(), timeZone);
-}
-
-export function buildExportMeta(
-  workshop: WorkshopInfo,
-  periodLabel: string,
-  clientLabel: string
-): ReportsExportMeta {
-  return {
-    workshop,
-    periodLabel,
-    clientLabel,
-    generatedAtLabel: buildGeneratedAtLabel(workshop.timezone),
-  };
+function linhasDoComprovante(row: ReportTransactionRow) {
+  if (row.items.length === 0) {
+    return [{ texto: row.description, valor: row.amount }];
+  }
+  const linhas = row.items.map((item) => ({
+    texto: item.quantity > 1 ? `${item.name} (${item.quantity}x)` : item.name,
+    valor: item.subtotal,
+  }));
+  // Sem esta linha os serviços somavam 730 e o total dizia 650.
+  const ajuste = ajusteDaOS(row);
+  if (ajuste !== 0) {
+    linhas.push({ texto: ajuste < 0 ? "Desconto" : "Acréscimo", valor: ajuste });
+  }
+  return linhas;
 }
 
 /**
- * Groups a flat list of transaction rows by client (falling back to the raw
- * clientName for rows without a clientId, e.g. expenses tied to a supplier)
- * so the PDF receipt can render one section + subtotal per client.
+ * O comprovante de serviço: um bloco por cliente, com subtotal. Só receita
+ * entra, porque compra da oficina não é serviço prestado a ninguém.
  */
 export function buildReceiptPayload({
   rows,
   clients,
   workshop,
-  periodLabel,
-  clientLabel,
 }: {
   rows: ReportTransactionRow[];
   clients: ReportClient[];
   workshop: WorkshopInfo;
-  periodLabel: string;
-  clientLabel: string;
 }): ReportsReceiptPayload {
   const clientsById = new Map(clients.map((client) => [client.id, client]));
   const groups = new Map<string, ReportsReceiptGroup>();
+  const receitas = rows
+    .filter((row) => row.type === "receita")
+    .sort((a, b) => b.feitoEm.localeCompare(a.feitoEm));
 
-  for (const row of rows) {
+  for (const row of receitas) {
     const key = row.clientId ?? `sem-cliente-${row.clientName}`;
     const client = row.clientId ? clientsById.get(row.clientId) : undefined;
+    let group = groups.get(key);
 
-    if (!groups.has(key)) {
-      groups.set(key, {
-        clientId: row.clientId,
+    if (!group) {
+      group = {
         clientName: row.clientName,
         clientPhone: client?.phone ?? null,
         clientDocument: client?.document ?? null,
         clientAddress: client?.address ?? null,
         rows: [],
         subtotal: 0,
-      });
+      };
+      groups.set(key, group);
     }
 
-    const group = groups.get(key)!;
     group.rows.push({
       sequentialNumber: row.sequentialNumber,
-      type: row.type,
-      date: formatShortDate(row.date),
-      description: row.description,
-      amount: row.amount,
-      items: row.items,
+      date: formatShortDate(row.feitoEm),
+      linhas: linhasDoComprovante(row),
     });
     group.subtotal += row.amount;
   }
 
-  const sortedGroups = Array.from(groups.values()).sort((a, b) =>
-    a.clientName.localeCompare(b.clientName)
+  const sortedGroups = [...groups.values()].sort((a, b) =>
+    a.clientName.localeCompare(b.clientName, "pt-BR")
   );
+  const ultimo = receitas[0]?.feitoEm;
+  const primeiro = receitas.at(-1)?.feitoEm;
 
   return {
-    meta: buildExportMeta(workshop, periodLabel, clientLabel),
+    workshop,
+    generatedAtLabel: formatGeneratedAt(new Date(), workshop.timezone),
+    datas:
+      !primeiro || !ultimo
+        ? ""
+        : primeiro === ultimo
+          ? formatShortDate(ultimo)
+          : `${formatShortDate(primeiro)} a ${formatShortDate(ultimo)}`,
+    referenteA:
+      sortedGroups.length === 1
+        ? sortedGroups[0].clientName
+        : `${sortedGroups.length} clientes`,
     groups: sortedGroups,
-    grandTotal: sumReportAmount(rows),
+    grandTotal: resumir(receitas).receitas,
   };
 }
 
@@ -142,21 +137,17 @@ export function buildListExportPayload({
   rows: ReportTransactionRow[];
   workshop: WorkshopInfo;
   periodLabel: string;
-  clientLabel: string;
+  clientLabel: string | null;
 }): ReportsListExportPayload {
   const sortedRows = [...rows].sort((a, b) => b.date.localeCompare(a.date));
 
   return {
-    meta: buildExportMeta(workshop, periodLabel, clientLabel),
-    rows: sortedRows.map((row) => ({
-      sequentialNumber: row.sequentialNumber,
-      type: row.type,
-      date: formatShortDate(row.date),
-      client: row.clientName,
-      description: row.description,
-      category: row.category,
-      amount: row.amount,
-    })),
-    total: sumReportAmount(rows),
+    workshop,
+    generatedAtLabel: formatGeneratedAt(new Date(), workshop.timezone),
+    periodLabel,
+    clientLabel,
+    resumo: resumir(rows),
+    receitas: sortedRows.filter((row) => row.type === "receita"),
+    despesas: sortedRows.filter((row) => row.type === "despesa"),
   };
 }
