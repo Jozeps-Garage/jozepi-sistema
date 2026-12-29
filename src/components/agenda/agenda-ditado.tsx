@@ -288,22 +288,23 @@ export function AgendaDitado({
   }
 
   return (
-    <div className="rounded-lg border-l-4 border-l-border bg-card p-4 shadow-card sm:p-6">
-      {proximo && (
-        <p className="mb-3 truncate text-sm text-muted">
-          <span className="font-medium text-foreground">Próximo:</span>{" "}
-          {proximo.client}
-          {proximo.vehicle ? ` · ${proximo.vehicle}` : ""}
-          {proximo.startTime ? ` · ${proximo.startTime}` : ""}
+    <div className="rounded-[0.875rem] border border-border/65 bg-card p-3 shadow-card sm:p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-0.5 text-sm">
+        <p className="flex items-center gap-1.5 font-medium text-foreground">
+          <Sparkle size={16} weight="light" className="self-center" aria-hidden />
+          Agendar escrevendo ou falando
         </p>
-      )}
+        {proximo && (
+          <p className="min-w-0 truncate text-muted">
+            <span className="font-medium text-foreground">Próximo:</span>{" "}
+            {proximo.client}
+            {proximo.vehicle ? ` · ${proximo.vehicle}` : ""}
+            {proximo.startTime ? ` · ${proximo.startTime}` : ""}
+          </p>
+        )}
+      </div>
 
-      <p className="flex items-center gap-2 text-sm font-medium text-muted">
-        <Sparkle size={16} weight="light" aria-hidden />
-        Agendar escrevendo ou falando
-      </p>
-
-      <div className="mt-3 flex items-start gap-2">
+      <div className="mt-2 flex items-start gap-2">
         <div className="relative min-w-0 flex-1">
           {/* O cinza vive atrás do campo, com a mesma fonte e o mesmo recuo:
               a parte já digitada fica invisível e só o resto aparece, então

@@ -1,9 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  CalendarBlank,
   CaretDown,
   CaretLeft,
   CaretRight,
@@ -137,6 +143,33 @@ import {
   weekdays,
   timeSlots,
 } from "@/lib/agenda/constants";
+
+/** Quantos agendamentos a lista mostra por vez: são centenas, e a tela inteira
+ *  de uma vez passava de quarenta telas de celular. */
+const PASSO_DA_LISTA = 40;
+
+/** "08:00" → "8h", "09:30" → "9h30": cabe na casinha do dia. */
+function horaCurta(hora: string) {
+  const [h, m] = hora.split(":");
+  return `${Number(h)}h${m === "00" ? "" : m}`;
+}
+
+const TELA_DE_CELULAR = "(max-width: 767px)";
+
+function assinarLargura(avisar: () => void) {
+  const consulta = window.matchMedia(TELA_DE_CELULAR);
+  consulta.addEventListener("change", avisar);
+  return () => consulta.removeEventListener("change", avisar);
+}
+
+/** No celular o dia abre como painel por cima; no computador ele fica ao lado. */
+function useTelaDeCelular() {
+  return useSyncExternalStore(
+    assinarLargura,
+    () => window.matchMedia(TELA_DE_CELULAR).matches,
+    () => false
+  );
+}
 
 function getStatusStyle(status: AppointmentStatus) {
   return statusStyles[status];
@@ -761,12 +794,15 @@ export function AgendaCalendar() {
   const [serviceListActionsAppointment, setServiceListActionsAppointment] =
     useState<Appointment | null>(null);
   const [formFromServiceList, setFormFromServiceList] = useState(false);
+  const [limiteDaLista, setLimiteDaLista] = useState(PASSO_DA_LISTA);
+  const telaDeCelular = useTelaDeCelular();
 
   // Com um modal aberto no celular, o dedo rolava a agenda atrás dele em vez
   // do card. A Agenda era a única tela que não travava o fundo — as outras
   // oito já usavam este hook.
   useBodyScrollLock(
     (formFromServiceList && creating) ||
+      (dayDrawerOpen && telaDeCelular) ||
       serviceListActionsAppointment !== null ||
       contactAppointment !== null
   );
@@ -1063,18 +1099,6 @@ export function AgendaCalendar() {
   const selectedAppointments = (appointmentsByDate[selectedKey] ?? []).sort(
     (a, b) => a.startTime.localeCompare(b.startTime)
   );
-  const selectedAppointmentGroups = selectedAppointments.reduce<
-    { time: string; appointments: AppointmentOccurrence[] }[]
-  >((groups, appointment) => {
-    const currentGroup = groups.find((group) => group.time === appointment.startTime);
-
-    if (currentGroup) {
-      currentGroup.appointments.push(appointment);
-      return groups;
-    }
-
-    return [...groups, { time: appointment.startTime, appointments: [appointment] }];
-  }, []);
   const selectedTimelineLaneCount = Math.max(
     1,
     Math.max(
@@ -1091,7 +1115,6 @@ export function AgendaCalendar() {
     now.getMinutes()
   ).padStart(2, "0")}`;
   const selectedDateIsToday = selectedKey === currentDateKey;
-  const occupancyTitle = selectedDateIsToday ? "Ocupação hoje" : "Ocupação do dia";
   const timelineBlocks = (() => {
     const laneEnds: string[] = [];
 
@@ -1140,11 +1163,10 @@ export function AgendaCalendar() {
       });
   })();
   const timelineMarkers = ["07h", "09h", "11h", "13h", "15h", "17h", "19h"];
-  const selectedStatusCounts = appointmentStatuses.map((status) => ({
-    status,
-    count: selectedAppointments.filter((appointment) => appointment.status === status)
-      .length,
-  }));
+  const resumoDoDia =
+    selectedAppointments.length === 0
+      ? "Nenhum agendamento"
+      : formatAppointmentCount(selectedAppointments.length);
   const focusedAppointment =
     selectedAppointments.find((appointment) => appointment.id === focusedAppointmentId) ??
     null;
@@ -2129,117 +2151,33 @@ export function AgendaCalendar() {
 
   return (
     <>
-      <div className="mb-6 border-b border-border">
-        <div className="flex items-center gap-6">
-          {agendaPageTabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setActiveAgendaTab(tab.id);
-                if (tab.id === "serviceList") {
-                  setDayDrawerOpen(false);
-                  closeForm();
-                  setOpenStatusMenuId(null);
-                }
-              }}
-              className={`border-b-2 px-0 pb-3 pt-1 text-sm transition-all duration-200 ease-out ${
-                activeAgendaTab === tab.id
-                  ? "border-primary font-bold text-primary"
-                  : "border-transparent font-semibold text-muted hover:text-foreground"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+      <div className="mb-4 flex gap-1 rounded-[0.875rem] border border-border/65 bg-card p-1 shadow-card sm:w-fit">
+        {agendaPageTabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => {
+              setActiveAgendaTab(tab.id);
+              if (tab.id === "serviceList") {
+                setDayDrawerOpen(false);
+                closeForm();
+                setOpenStatusMenuId(null);
+              }
+            }}
+            aria-pressed={activeAgendaTab === tab.id}
+            className={`min-h-10 min-w-0 flex-1 rounded-[0.625rem] px-3 text-sm font-medium transition-colors sm:flex-none sm:px-6 ${
+              activeAgendaTab === tab.id
+                ? "bg-primary text-white"
+                : "text-muted hover:bg-background hover:text-foreground"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {activeAgendaTab === "calendar" ? (
         <div key="agenda-calendar-panel" className="agenda-tab-panel-enter min-w-0">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
-        <div className="rounded-lg border border-border bg-card p-4 shadow-card sm:p-6">
-          <div className="flex items-start justify-between gap-4 sm:gap-5">
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-2 text-sm font-medium text-muted">
-                <CalendarBlank
-                  size={18}
-                  weight={AGENDA_ICON_WEIGHT}
-                  className="shrink-0"
-                  aria-hidden
-                />
-                {occupancyTitle}
-              </p>
-              <div
-                className="timeline-track-loading relative mt-4 overflow-hidden rounded-lg bg-border shadow-inner"
-                style={{
-                  height: `${Math.max(1, selectedTimelineLaneCount) * 1.75}rem`,
-                }}
-              >
-                {timelineBlocks.map(({ appointment, laneIndex, roundedClass, start, width }, index) => {
-                  const style = getStatusStyle(appointment.status);
-                  const laneHeight = 100 / selectedTimelineLaneCount;
-
-                  return (
-                    <button
-                      type="button"
-                      key={`${appointment.id}-${appointment.status}`}
-                      onClick={() => setFocusedAppointmentId(appointment.id)}
-                      title={`${appointment.startTime} - ${appointment.endTime} • ${appointment.client} • ${appointment.service}`}
-                      aria-label={`Mostrar ${appointment.client} no próximo cliente`}
-                      className={`timeline-block-loading timeline-service-hover absolute cursor-pointer focus:outline-none focus:ring-2 focus:ring-white/80 ${roundedClass} ${style.timelineBlock}`}
-                      style={{
-                        left: `${start}%`,
-                        width: `${width}%`,
-                        top: `${laneIndex * laneHeight}%`,
-                        height: `calc(${laneHeight}% - 2px)`,
-                        animationDelay: `${index * 70}ms`,
-                      }}
-                    />
-                  );
-                })}
-              </div>
-              <div className="mt-2 flex justify-between text-[11px] font-medium text-muted">
-                {timelineMarkers.map((marker) => (
-                  <span key={marker}>{marker}</span>
-                ))}
-              </div>
-              {selectedAppointments.length > 0 ? (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {selectedStatusCounts
-                    .filter(({ count }) => count > 0)
-                    .map(({ status, count }) => {
-                      const style = getStatusStyle(status);
-
-                      return (
-                        <span
-                          key={status}
-                          className="inline-flex items-center gap-2 rounded-full bg-background px-3 py-1 text-xs font-semibold text-muted"
-                        >
-                          {status !== "Concluído" && (
-                            <span
-                              className={`h-2.5 w-2.5 rounded-full ${style.timelineBlock}`}
-                            />
-                          )}
-                          <span className="inline-flex items-center gap-1">
-                            <AppointmentStatusLabel status={status} iconSize={12} />
-                            <span>: {count}</span>
-                          </span>
-                        </span>
-                      );
-                    })}
-                </div>
-              ) : null}
-              <p className="mt-3 text-sm font-medium text-foreground">
-                {formatAppointmentCount(selectedAppointments.length)}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Onde ficava o card "Próximo cliente", que ocupava o topo da Agenda
-            para dizer que não havia nada. O próximo cliente virou a linha de
-            cima da caixa, e o espaço passou a servir para agendar. */}
         <AgendaDitado
           clients={clients}
           services={services}
@@ -2247,25 +2185,19 @@ export function AgendaCalendar() {
           hoje={dateKey(wallClockInTimeZone(new Date(), timeZone))}
           onPreencher={preencherPeloDitado}
         />
-      </div>
 
-      <div className="mt-6 grid grid-cols-1 items-start gap-6 md:mt-8 xl:grid-cols-[minmax(0,1fr)_30rem]">
-        <section className="self-start rounded-lg border border-border bg-card shadow-card shadow-card">
-          <div className="flex flex-col gap-4 border-b border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <div>
-              <h2 className="text-lg font-semibold capitalize text-foreground">
-                {formatMonthTitle(currentMonth)}
-              </h2>
-              <p className="mt-1 text-sm text-muted">
-                Clique em um dia para ver ou organizar os horários.
-              </p>
-            </div>
+      <div className="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <section className="self-start overflow-hidden rounded-[0.875rem] border border-border/65 bg-card shadow-card">
+          <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3 sm:px-5">
+            <h2 className="min-w-0 text-base font-semibold text-foreground first-letter:uppercase sm:text-lg">
+              {formatMonthTitle(currentMonth)}
+            </h2>
 
-            <div className="grid grid-cols-[44px_1fr_44px] items-center gap-2 sm:flex">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setCurrentMonth((prev) => addMonths(prev, -1))}
-                className="flex min-h-11 items-center justify-center rounded-lg border border-border bg-background p-2 text-muted transition-colors hover:text-foreground sm:min-h-0"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background hover:text-foreground"
                 aria-label="Mês anterior"
               >
                 <CaretLeft size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
@@ -2276,14 +2208,14 @@ export function AgendaCalendar() {
                   setCurrentMonth(startOfMonth(now));
                   selectCalendarDate(now);
                 }}
-                className="min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-base font-medium text-foreground transition-colors hover:border-accent sm:min-h-0 sm:text-sm"
+                className="h-10 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40"
               >
                 Hoje
               </button>
               <button
                 type="button"
                 onClick={() => setCurrentMonth((prev) => addMonths(prev, 1))}
-                className="flex min-h-11 items-center justify-center rounded-lg border border-border bg-background p-2 text-muted transition-colors hover:text-foreground sm:min-h-0"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background hover:text-foreground"
                 aria-label="Próximo mês"
               >
                 <CaretRight size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
@@ -2291,13 +2223,13 @@ export function AgendaCalendar() {
             </div>
           </div>
 
-          <div className="grid grid-cols-7 border-b border-border bg-background/60 px-2 py-3 text-center text-[11px] font-semibold text-muted sm:px-4 sm:text-xs">
+          <div className="grid grid-cols-7 gap-1 px-2 pt-2.5 text-center text-xs font-medium text-muted sm:px-3 sm:text-left">
             {weekdays.map((weekday) => (
-              <span key={weekday}>{weekday}</span>
+              <span key={weekday} className="sm:pl-2.5">{weekday}</span>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1 p-2 sm:gap-2 sm:p-4">
+          <div className="grid grid-cols-7 gap-1 p-2 sm:p-3">
             {calendarDays.map((day, index) => {
               const key = dateKey(day);
               const dayAppointments = (appointmentsByDate[key] ?? []).sort((a, b) =>
@@ -2317,29 +2249,31 @@ export function AgendaCalendar() {
                   key={key}
                   onClick={() => selectCalendarDate(day)}
                   style={index === 0 ? { gridColumnStart: day.getDay() + 1 } : undefined}
-                  className={`flex min-h-14 flex-col items-start rounded-lg border p-1 text-left transition-colors sm:min-h-24 sm:p-2 ${
+                  className={`flex min-h-13 min-w-0 flex-col items-center rounded-lg border p-1 text-left transition-colors sm:min-h-[5.5rem] sm:items-stretch sm:p-1.5 ${
                     isSelected
-                      ? "border-primary bg-primary/10 shadow-card"
+                      ? "border-primary/50 bg-primary/5"
                       : "border-transparent hover:border-border hover:bg-background"
                   }`}
                 >
-                  <div className="flex w-full items-center justify-between">
+                  {/* No celular a quantidade vai embaixo do número: lado a lado
+                      "4" e "5" se liam como 45. */}
+                  <div className="flex flex-col items-center gap-0.5 sm:items-start">
                     <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold sm:h-6 sm:w-6 ${
-                        isToday ? "bg-success text-white" : "text-foreground"
+                      className={`flex h-6 w-6 items-center justify-center rounded-full text-sm font-semibold sm:text-xs ${
+                        isToday ? "bg-primary text-white" : "text-foreground"
                       }`}
                     >
                       {day.getDate()}
                     </span>
                     {dayAppointments.length > 0 && (
-                      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-success/10 px-1.5 text-[11px] font-bold text-success sm:hidden">
+                      <span className="flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary sm:hidden">
                         {dayAppointments.length}
                       </span>
                     )}
                   </div>
 
                   {dayAppointments.length > 0 && (
-                    <div className="mt-2 hidden w-full flex-col items-start gap-0.5 sm:flex">
+                    <div className="mt-1 hidden w-full flex-col gap-0.5 sm:flex">
                       {visibleAppointments.map((appointment) => {
                         const style = getStatusStyle(appointment.status);
                         const multiDayClass = appointment.isMultiDay
@@ -2356,24 +2290,18 @@ export function AgendaCalendar() {
                             className={`calendar-appointment-pill ${style.calendarPill} ${multiDayClass}`}
                             title={`${appointment.startTime} - ${appointment.endTime} • ${appointment.client}${appointment.isMultiDay ? ` • ${formatAppointmentDuration(appointment)}` : ""}`}
                           >
-                            {appointment.isContinuation ? (
-                              <>
-                                <span className="calendar-pill-label">
-                                  {appointment.startTime} (continuação)
-                                </span>
-                              </>
-                            ) : (
-                              <span className="calendar-pill-label">
-                                {appointment.startTime}{" "}
-                                {getShortClientName(appointment.client)}
-                              </span>
-                            )}
+                            {/* Dia seguinte do mesmo serviço: a seta no lugar
+                                da hora, e o nome continua dizendo de quem é. */}
+                            {appointment.isContinuation
+                              ? "→"
+                              : horaCurta(appointment.startTime)}{" "}
+                            {getShortClientName(appointment.client)}
                           </span>
                         );
                       })}
 
                       {hiddenAppointmentsCount > 0 && (
-                        <span className="calendar-appointment-pill calendar-more-pill">
+                        <span className="px-1.5 text-xs text-muted">
                           +{hiddenAppointmentsCount} mais
                         </span>
                       )}
@@ -2383,19 +2311,40 @@ export function AgendaCalendar() {
               );
             })}
           </div>
+
+          {/* No celular o painel do dia fica escondido até tocar: esta linha
+              diz o que tem no dia marcado e abre o painel. */}
+          <button
+            type="button"
+            onClick={() => setDayDrawerOpen(true)}
+            className="flex w-full items-center justify-between gap-3 border-t border-border/70 px-4 py-3 text-left md:hidden"
+          >
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold text-foreground first-letter:uppercase">
+                {selectedDateIsToday ? "Hoje" : formatLongDate(selectedDate)}
+              </span>
+              <span className="block text-xs text-muted">{resumoDoDia}</span>
+            </span>
+            <CaretRight
+              size={16}
+              weight={AGENDA_ICON_WEIGHT}
+              className="shrink-0 text-muted"
+              aria-hidden
+            />
+          </button>
         </section>
 
         {dayDrawerOpen && (
           <button
             type="button"
             aria-label="Fechar detalhes do dia"
-            className="fixed inset-0 z-40 bg-foreground/30 md:hidden"
+            className="fixed inset-0 z-[55] bg-foreground/30 md:hidden"
             onClick={() => setDayDrawerOpen(false)}
           />
         )}
 
         <aside
-          className={`fixed inset-x-0 bottom-0 z-50 max-h-[88dvh] overflow-y-auto rounded-t-3xl border border-border bg-card shadow-2xl md:static md:z-auto md:max-h-none md:translate-y-0 md:overflow-visible md:rounded-lg md:shadow-card md:pointer-events-auto md:visible ${
+          className={`fixed inset-x-0 bottom-0 z-[60] max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl border border-border/65 bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl md:static md:z-auto md:max-h-none md:translate-y-0 md:overflow-visible md:rounded-[0.875rem] md:pb-0 md:shadow-card md:pointer-events-auto md:visible ${
             dayDrawerMotion ? "transition-transform duration-300" : ""
           } ${
             dayDrawerOpen
@@ -2403,47 +2352,80 @@ export function AgendaCalendar() {
               : "pointer-events-none invisible translate-y-full md:visible"
           }`}
         >
-          <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 sm:px-6">
-            <div>
-            <p className="text-xs font-semibold text-muted">
-              Dia selecionado
-            </p>
-            <h2 className="mt-1 text-lg font-semibold capitalize text-foreground">
-              {formatLongDate(selectedDate)}
-            </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => setDayDrawerOpen(false)}
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-background text-muted transition-colors hover:text-foreground md:hidden"
-              aria-label="Fechar painel do dia"
-            >
-              <X size={20} weight={AGENDA_ICON_WEIGHT} aria-hidden />
-            </button>
-          </div>
-
-          <div className="space-y-4 p-5 sm:p-6">
-            <Button
-              type="button"
-              variant="primary"
-              className="w-full"
-              onClick={openCreateForm}
-            >
-              <Plus size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
-              Novo agendamento
-            </Button>
-
-            {selectedAppointments.length > 0 && (
+          <div className="border-b border-border/70 px-4 py-3 sm:px-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="min-w-0 text-base font-semibold text-foreground first-letter:uppercase">
+                {formatLongDate(selectedDate)}
+              </h2>
               <button
                 type="button"
-                onClick={requestClearSelectedDay}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-base font-medium text-danger transition-colors hover:bg-danger hover:text-white sm:min-h-0 sm:py-2.5 sm:text-sm"
+                onClick={() => setDayDrawerOpen(false)}
+                className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:text-foreground md:hidden"
+                aria-label="Fechar painel do dia"
               >
-                <Trash size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
-                Remover agendamentos do dia
+                <X size={20} weight={AGENDA_ICON_WEIGHT} aria-hidden />
               </button>
-            )}
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-3">
+              <p className="text-sm text-muted">{resumoDoDia}</p>
+              {!creating && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="min-h-10 shrink-0 px-3 py-2 text-sm"
+                  onClick={openCreateForm}
+                >
+                  <Plus size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
+                  Novo agendamento
+                </Button>
+              )}
+            </div>
 
+            {/* A ocupação é deste dia, então mora aqui — solta no topo da
+                página ela era um cartão inteiro, vazio na maior parte dos
+                dias. Sem agendamento não há o que desenhar. */}
+            {selectedAppointments.length > 0 && (
+              <div className="mt-3">
+                <div
+                  className="timeline-track-loading relative overflow-hidden rounded-md bg-background"
+                  style={{
+                    height: `${Math.max(1, selectedTimelineLaneCount) * 0.75}rem`,
+                  }}
+                >
+                  {timelineBlocks.map(({ appointment, laneIndex, roundedClass, start, width }, index) => {
+                    const style = getStatusStyle(appointment.status);
+                    const laneHeight = 100 / selectedTimelineLaneCount;
+
+                    return (
+                      <button
+                        type="button"
+                        key={`${appointment.id}-${appointment.status}`}
+                        onClick={() => setFocusedAppointmentId(appointment.id)}
+                        title={`${appointment.startTime} - ${appointment.endTime} • ${appointment.client} • ${appointment.service}`}
+                        aria-label={`Mostrar ${appointment.client} no próximo cliente`}
+                        className={`timeline-block-loading timeline-service-hover absolute cursor-pointer focus:outline-none focus:ring-2 focus:ring-white/80 ${roundedClass} ${style.timelineBlock}`}
+                        style={{
+                          left: `${start}%`,
+                          width: `${width}%`,
+                          top: `${laneIndex * laneHeight}%`,
+                          height: `calc(${laneHeight}% - 2px)`,
+                          animationDelay: `${index * 70}ms`,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="mt-1 flex justify-between text-xs text-muted">
+                  {timelineMarkers.map((marker) => (
+                    <span key={marker}>{marker}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {(creating || loadingAppointments || selectedAppointments.length > 0) && (
+          <div className="space-y-3 p-3 sm:p-4">
             {!formFromServiceList && creating && (
               <form
                 onSubmit={handleSaveAppointment}
@@ -2497,14 +2479,16 @@ export function AgendaCalendar() {
                       <span className="block text-sm font-semibold text-foreground">
                         Serviço de múltiplos dias
                       </span>
-                      <span className="mt-1 block text-xs text-muted">
-                        O horário de início vale para o primeiro dia e o horário final para o
-                        último dia do período.
-                      </span>
+                      {form.isMultiDay && (
+                        <span className="mt-1 block text-xs text-muted">
+                          O horário de início vale para o primeiro dia e o final,
+                          para o último.
+                        </span>
+                      )}
                     </span>
                     <span
                       className={`flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors ${
-                        form.isMultiDay ? "bg-success" : "bg-muted/20"
+                        form.isMultiDay ? "bg-primary" : "bg-muted/20"
                       }`}
                     >
                       <span
@@ -2744,7 +2728,7 @@ export function AgendaCalendar() {
                           className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-muted transition-all hover:border-amber-400/60 hover:bg-amber-50/60 hover:text-amber-600"
                         >
                           <Note size={13} weight="light" aria-hidden />
-                          Adicionar observação
+                          Adicionar
                         </button>
                       )}
                     </div>
@@ -2825,7 +2809,7 @@ export function AgendaCalendar() {
                       Horário
                     </label>
                     {(form.startTime || form.endTime) && (
-                      <span className="text-xs font-medium text-success">
+                      <span className="text-xs font-medium text-primary">
                         {form.startTime || "--:--"} até {form.endTime || "--:--"}
                       </span>
                     )}
@@ -2862,12 +2846,12 @@ export function AgendaCalendar() {
                           onClick={() => selectTimeSlot(time)}
                           className={`flex min-h-11 flex-col items-center justify-center rounded-full px-2 py-2 text-sm font-semibold leading-tight transition-all duration-200 sm:min-h-0 ${
                             isSelectedEndpoint
-                              ? "bg-success text-white shadow-card"
+                              ? "bg-primary text-white"
                               : isInSelectedRange
-                                ? "bg-success/20 text-success"
+                                ? "bg-primary/15 text-primary"
                               : isUnavailable
                                 ? "cursor-not-allowed bg-muted/10 text-muted/50 line-through"
-                                : "bg-background text-foreground hover:-translate-y-0.5 hover:bg-success/10 hover:text-success hover:shadow-card"
+                                : "bg-background text-foreground hover:bg-primary/10 hover:text-primary"
                           }`}
                         >
                           <span className={isFull ? "line-through" : ""}>{time}</span>
@@ -2904,86 +2888,41 @@ export function AgendaCalendar() {
               </form>
             )}
 
-            <div className="space-y-3">
-              {loadingAppointments ? (
-                <div className="rounded-lg border border-dashed border-border bg-background px-4 py-8 text-center">
-                  <p className="text-sm font-medium text-foreground">
-                    Carregando horários...
-                  </p>
-                </div>
-              ) : selectedAppointments.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border bg-background px-4 py-8 text-center">
-                  <p className="text-sm font-medium text-foreground">
-                    Nenhum horário neste dia
-                  </p>
-                  <p className="mt-1 text-xs text-muted">
-                    Adicione um agendamento para organizar a rotina.
-                  </p>
-                </div>
-              ) : (
-                selectedAppointmentGroups.map((group) => {
-                  const occupiedCount = group.appointments.length;
-                  const isGroupFull = occupiedCount >= agendaCapacity;
+            {loadingAppointments ? (
+              <p className="px-1 py-2 text-sm text-muted">Carregando horários...</p>
+            ) : (
+              selectedAppointments.map((appointment) => {
+                const style = getStatusStyle(appointment.status);
 
-                  return (
-                    <div key={group.time} className="space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background px-3 py-2">
-                        <p className="text-xs font-bold text-muted">
-                          {group.time}
-                        </p>
-                        <span
-                          className={`rounded-full px-3 py-1 text-xs font-bold ${
-                            isGroupFull
-                              ? "bg-danger/10 text-danger"
-                              : "bg-success/10 text-success"
-                          }`}
-                        >
-                          {occupiedCount}/{agendaCapacity} vagas ocupadas
-                        </span>
-                      </div>
-                      <div className="space-y-2">
-                        {group.appointments.map((appointment) => {
-                          const style = getStatusStyle(appointment.status);
-
-                          return (
-                            <div
-                              key={appointment.id}
-                              className={`rounded-lg border border-l-4 p-4 shadow-card transition-shadow hover:shadow-card-hover ${
-                                appointment.isMultiDay ? "border-dashed" : ""
-                              } ${style.sideCard} ${style.sideAccent}`}
-                            >
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">
-                            {appointment.client}
-                          </p>
-                          <p className="mt-1 text-xs text-muted">
-                            {appointment.service} • {appointment.vehicle}
-                          </p>
-                          {appointment.isMultiDay && (
-                            <p className="mt-2 text-xs font-semibold text-primary">
-                              {formatAppointmentDuration(appointment)}
-                              {appointment.isContinuation ? " • continuação" : ""}
-                            </p>
-                          )}
-                          {appointment.totalAmount > 0 && (
-                            <p className="mt-2 text-xs font-semibold text-foreground">
-                              Total: {formatCurrency(appointment.totalAmount)}
-                            </p>
-                          )}
-                        </div>
-                        <span
-                          className={`w-fit rounded-lg px-2 py-1 text-xs font-semibold ${style.timeBadge}`}
-                        >
-                          {appointment.startTime} - {appointment.endTime}
-                        </span>
-                      </div>
-                      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                return (
+                  <div
+                    key={appointment.id}
+                    className={`rounded-lg border border-l-4 border-border/70 bg-card px-3 py-2.5 ${style.sideAccent}`}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="min-w-0 text-sm font-semibold text-foreground">
+                        {appointment.client}
+                      </p>
+                      <p className="shrink-0 text-sm font-medium tabular-nums text-foreground">
+                        {appointment.startTime} – {appointment.endTime}
+                      </p>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {appointment.service} · {appointment.vehicle}
+                    </p>
+                    {appointment.isMultiDay && (
+                      <p className="mt-0.5 text-xs font-medium text-primary">
+                        {formatAppointmentDuration(appointment)}
+                        {appointment.isContinuation ? " · continuação" : ""}
+                      </p>
+                    )}
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
                         <div className="relative">
                           <button
                             type="button"
                             onClick={() => toggleStatusMenu(appointment.id)}
-                            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition-shadow hover:shadow-card sm:min-h-0 sm:py-1 sm:text-xs ${style.statusBadge}`}
+                            className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-shadow hover:shadow-card md:min-h-7 ${style.statusBadge}`}
                             aria-haspopup="menu"
                             aria-expanded={openStatusMenuId === appointment.id}
                           >
@@ -3006,7 +2945,7 @@ export function AgendaCalendar() {
                           {(openStatusMenuId === appointment.id ||
                             closingStatusMenuId === appointment.id) && (
                             <div
-                              className={`absolute bottom-full left-0 z-30 mb-2 w-40 rounded-lg border border-border bg-card shadow-card p-2 shadow-lg ${
+                              className={`absolute bottom-full left-0 z-30 mb-2 w-40 rounded-lg border border-border bg-card p-2 shadow-lg ${
                                 closingStatusMenuId === appointment.id
                                   ? "status-menu-exit"
                                   : "status-menu-enter"
@@ -3031,137 +2970,188 @@ export function AgendaCalendar() {
                             </div>
                           )}
                         </div>
-                        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-                          <button
-                            type="button"
-                            onClick={() => openEditForm(appointment)}
-                            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-success/10 p-2 text-success transition-colors hover:bg-success hover:text-white sm:min-h-0 sm:min-w-0"
-                            title="Editar agendamento"
-                            aria-label="Editar agendamento"
-                          >
-                            <PencilSimple size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => requestDeleteAppointment(appointment)}
-                            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-danger/10 p-2 text-danger transition-colors hover:bg-danger hover:text-white sm:min-h-0 sm:min-w-0"
-                            title="Excluir agendamento"
-                            aria-label="Excluir agendamento"
-                          >
-                            <Trash size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
-                          </button>
-                        </div>
+                        {appointment.totalAmount > 0 && (
+                          <p className="text-sm font-semibold tabular-nums text-foreground">
+                            {formatCurrency(appointment.totalAmount)}
+                          </p>
+                        )}
                       </div>
-                            </div>
-                          );
-                        })}
+                      <div className="-mr-2 flex shrink-0 items-center">
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(appointment)}
+                          className="flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background hover:text-foreground md:h-8 md:w-8"
+                          title="Editar agendamento"
+                          aria-label="Editar agendamento"
+                        >
+                          <PencilSimple size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => requestDeleteAppointment(appointment)}
+                          className="flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger md:h-8 md:w-8"
+                          title="Excluir agendamento"
+                          aria-label="Excluir agendamento"
+                        >
+                          <Trash size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
+                        </button>
                       </div>
                     </div>
-                  );
-                })
-              )}
-            </div>
+                  </div>
+                );
+              })
+            )}
+
+            {/* Apaga o dia inteiro: fica por último e discreto, e não como um
+                botão vermelho logo abaixo de "Novo agendamento". */}
+            {selectedAppointments.length > 0 && !creating && (
+              <button
+                type="button"
+                onClick={requestClearSelectedDay}
+                className="mx-auto flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-muted transition-colors hover:text-danger"
+              >
+                <Trash size={14} weight={AGENDA_ICON_WEIGHT} aria-hidden />
+                Remover agendamentos do dia
+              </button>
+            )}
           </div>
+          )}
         </aside>
       </div>
         </div>
       ) : (
         <div key="agenda-service-list-panel" className="agenda-tab-panel-enter min-w-0">
-            <div className="space-y-5">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-semibold text-foreground">
-                    Lista de serviços
-                  </h2>
-                  <p className="mt-1 text-sm text-muted">
-                    Todos os agendamentos: pendentes, confirmados, concluídos e cancelados.
-                  </p>
-                </div>
-                <Button
-                  variant="primary"
-                  className="shrink-0"
-                  onClick={() => {
-                    setFormFromServiceList(true);
-                    openCreateForm();
-                  }}
-                >
-                  <Plus size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
-                  Novo agendamento
-                </Button>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold text-foreground">Serviços</h2>
+                <p className="hidden text-sm text-muted sm:block">
+                  Todos os agendamentos: pendentes, confirmados, concluídos e cancelados.
+                </p>
               </div>
+              <Button
+                variant="primary"
+                className="min-h-10 shrink-0 px-3 py-2 text-sm sm:px-4"
+                onClick={() => {
+                  setFormFromServiceList(true);
+                  openCreateForm();
+                }}
+              >
+                <Plus size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
+                Novo agendamento
+              </Button>
+            </div>
 
-              {loadingAppointments ? (
-                <p className="py-16 text-center text-sm text-muted">
-                  Carregando serviços...
-                </p>
-              ) : serviceListAppointments.length === 0 ? (
-                <p className="py-16 text-center text-sm font-semibold text-muted">
-                  Nenhum serviço cadastrado
-                </p>
-              ) : (
-                <div className="border-t border-border">
-                  <div className="space-y-2 md:hidden">
-                    {serviceListAppointments.map((appointment) => {
-                      const endDate = getAppointmentEndDate(appointment);
-                      const statusStyle = getStatusStyle(appointment.status);
-                      const isMultiDay = endDate !== appointment.date;
-                      const dateLabel = isMultiDay
+            {loadingAppointments ? (
+              <p className="py-6 text-sm text-muted">Carregando serviços...</p>
+            ) : serviceListAppointments.length === 0 ? (
+              <p className="py-6 text-sm text-muted">Nenhum serviço cadastrado.</p>
+            ) : (
+              /* A tabela só aparece onde cabe inteira; abaixo disso cada
+                 agendamento é uma linha, com o valor sempre à vista. Sem
+                 overflow-hidden: ele cortava a observação aberta no fim. */
+              <div className="@container rounded-[0.875rem] border border-border/65 bg-card shadow-card">
+                <div className="hidden grid-cols-[minmax(200px,1fr)_116px_116px_116px_32px_104px_96px] gap-4 border-b border-border/70 px-4 py-2.5 text-xs font-medium text-muted @5xl:grid">
+                  <span>Cliente e serviço</span>
+                  <span>Data</span>
+                  <span>Horário</span>
+                  <span>Status</span>
+                  <span className="text-center">Obs.</span>
+                  <span className="text-right">Valor</span>
+                  <span className="text-right">Ações</span>
+                </div>
+                <div className="divide-y divide-border/70">
+                  {serviceListAppointments.slice(0, limiteDaLista).map((appointment) => {
+                    const endDate = getAppointmentEndDate(appointment);
+                    const statusStyle = getStatusStyle(appointment.status);
+                    const dateLabel =
+                      endDate !== appointment.date
                         ? `${formatShortDate(appointment.date)} - ${formatShortDate(endDate)}`
                         : formatShortDate(appointment.date);
-                      const timeLabel = appointment.endTime
-                        ? `${appointment.startTime} - ${appointment.endTime}`
-                        : appointment.startTime;
-                      const hasNotes = Boolean(appointment.notes.trim());
+                    const timeLabel = appointment.endTime
+                      ? `${appointment.startTime} - ${appointment.endTime}`
+                      : appointment.startTime;
+                    const valorClass =
+                      appointment.status === "Cancelado"
+                        ? "text-muted line-through"
+                        : appointment.status === "Concluído"
+                          ? "text-success"
+                          : "text-foreground";
+                    const statusBadge = (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${statusStyle.statusBadge}`}
+                      >
+                        <AppointmentStatusLabel status={appointment.status} iconSize={12} />
+                      </span>
+                    );
 
-                      return (
-                        <article
-                          key={appointment.id}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => openServiceListActionsModal(appointment)}
-                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") openServiceListActionsModal(appointment); }}
-                          className="cursor-pointer rounded-md bg-card/50 px-3 py-4 transition-colors hover:bg-background/70"
-                        >
+                    return (
+                      <article
+                        key={appointment.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => openServiceListActionsModal(appointment)}
+                        onKeyDown={(e) => {
+                          // Só quando o foco está na linha: Enter ou espaço
+                          // dentro da observação não podem abrir o diálogo.
+                          if (e.target !== e.currentTarget) return;
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            openServiceListActionsModal(appointment);
+                          }
+                        }}
+                        className="cursor-pointer px-4 py-2.5 transition-colors last:rounded-b-[0.875rem] hover:bg-background/70"
+                      >
+                        <div className="@5xl:hidden">
+                          <div className="flex items-baseline justify-between gap-3">
+                            <p className="min-w-0 truncate text-sm font-semibold text-foreground">
+                              {appointment.client}
+                            </p>
+                            <p className={`shrink-0 text-sm font-semibold tabular-nums ${valorClass}`}>
+                              {formatCurrency(appointment.totalAmount)}
+                            </p>
+                          </div>
+                          <p className="truncate text-xs text-muted">
+                            {appointment.service} · {appointment.vehicle}
+                          </p>
+                          <div className="mt-1 flex items-center justify-between gap-3">
+                            <p className="min-w-0 text-xs text-muted">
+                              {dateLabel} · {timeLabel}
+                            </p>
+                            {statusBadge}
+                          </div>
+                          {appointment.notes.trim() && (
+                            <AppointmentNotesRow
+                              appointmentId={appointment.id}
+                              notes={appointment.notes}
+                              onUpdateNotes={updateAppointmentNotes}
+                            />
+                          )}
+                        </div>
+
+                        <div className="hidden grid-cols-[minmax(200px,1fr)_116px_116px_116px_32px_104px_96px] items-center gap-4 @5xl:grid">
                           <div className="min-w-0">
                             <p className="truncate text-sm font-semibold text-foreground">
                               {appointment.client}
                             </p>
-                            <p className="mt-0.5 truncate text-xs text-muted">
-                              {appointment.service}
+                            <p className="truncate text-xs text-muted">
+                              {appointment.service} · {appointment.vehicle}
                             </p>
-                            <p className="mt-0.5 truncate text-xs text-muted">
-                              {appointment.vehicle}
-                            </p>
-                            {hasNotes && (
-                              <AppointmentNotesRow
-                                appointmentId={appointment.id}
-                                notes={appointment.notes}
-                                onUpdateNotes={updateAppointmentNotes}
-                              />
-                            )}
                           </div>
-                          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-                            <span>{dateLabel}</span>
-                            <span>{timeLabel}</span>
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusStyle.statusBadge}`}
-                            >
-                              <AppointmentStatusLabel
-                                status={appointment.status}
-                                iconSize={12}
-                              />
-                            </span>
-                            <span
-                              className={`font-bold ${
-                                appointment.status === "Cancelado"
-                                  ? "text-muted line-through"
-                                  : "text-success"
-                              }`}
-                            >
-                              {formatCurrency(appointment.totalAmount)}
-                            </span>
+                          <p className="text-sm text-foreground">{dateLabel}</p>
+                          <p className="text-sm tabular-nums text-foreground">{timeLabel}</p>
+                          <div>{statusBadge}</div>
+                          <div className="flex justify-center">
+                            <ServiceListNotesIcon
+                              appointmentId={appointment.id}
+                              notes={appointment.notes}
+                              onUpdateNotes={updateAppointmentNotes}
+                            />
                           </div>
-                          <div className="mt-2 flex justify-end border-t border-border/60 pt-2">
+                          <p className={`text-right text-sm font-semibold tabular-nums ${valorClass}`}>
+                            {formatCurrency(appointment.totalAmount)}
+                          </p>
+                          <div className="flex justify-end">
                             <ServiceListActions
                               appointment={appointment}
                               onEdit={openServiceListActionsModal}
@@ -3169,103 +3159,23 @@ export function AgendaCalendar() {
                               onContact={openContactModal}
                             />
                           </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-
-                  <div className="hidden w-full overflow-x-auto md:block">
-                    <div className="min-w-[800px]">
-                      <div className="sticky top-0 z-10 grid grid-cols-[minmax(220px,1fr)_110px_130px_130px_36px_100px_96px] gap-4 border-b border-border bg-background px-3 py-3 text-xs font-semibold text-muted">
-                        <span>Cliente / Serviço</span>
-                        <span>Data</span>
-                        <span>Horário</span>
-                        <span>Status</span>
-                        <span className="text-center">Obs</span>
-                        <span className="text-right">Valor</span>
-                        <span className="text-right">Ações</span>
-                      </div>
-                      <div className="divide-y divide-border">
-                        {serviceListAppointments.map((appointment) => {
-                          const endDate = getAppointmentEndDate(appointment);
-                          const statusStyle = getStatusStyle(appointment.status);
-                          const isMultiDay = endDate !== appointment.date;
-                          const dateLabel = isMultiDay
-                            ? `${formatShortDate(appointment.date)} - ${formatShortDate(endDate)}`
-                            : formatShortDate(appointment.date);
-                          const timeLabel = appointment.endTime
-                            ? `${appointment.startTime} - ${appointment.endTime}`
-                            : appointment.startTime;
-
-                          return (
-                            <article
-                              key={appointment.id}
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => openServiceListActionsModal(appointment)}
-                              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") openServiceListActionsModal(appointment); }}
-                              className="grid cursor-pointer grid-cols-[minmax(220px,1fr)_110px_130px_130px_36px_100px_96px] items-center gap-4 px-3 py-3 transition-colors hover:bg-background/70"
-                            >
-                              <div className="min-w-0 self-center">
-                                <p className="truncate text-sm font-semibold text-foreground">
-                                  {appointment.client}
-                                </p>
-                                <p className="mt-0.5 truncate text-xs text-muted">
-                                  {appointment.service}
-                                </p>
-                                <p className="mt-0.5 truncate text-xs text-muted">
-                                  {appointment.vehicle}
-                                </p>
-                              </div>
-                              <div className="text-sm font-medium text-foreground">
-                                {dateLabel}
-                              </div>
-                              <div className="text-sm font-medium text-foreground">
-                                {timeLabel}
-                              </div>
-                              <div>
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusStyle.statusBadge}`}
-                                >
-                                  <AppointmentStatusLabel
-                                    status={appointment.status}
-                                    iconSize={12}
-                                  />
-                                </span>
-                              </div>
-                              <div className="flex justify-center">
-                                <ServiceListNotesIcon
-                                  appointmentId={appointment.id}
-                                  notes={appointment.notes}
-                                  onUpdateNotes={updateAppointmentNotes}
-                                />
-                              </div>
-                              <div
-                                className={`text-right text-sm font-bold ${
-                                  appointment.status === "Cancelado"
-                                    ? "text-muted line-through"
-                                    : "text-success"
-                                }`}
-                              >
-                                {formatCurrency(appointment.totalAmount)}
-                              </div>
-                              <div className="flex justify-end">
-                                <ServiceListActions
-                                  appointment={appointment}
-                                  onEdit={openServiceListActionsModal}
-                                  onDelete={requestDeleteAppointment}
-                                  onContact={openContactModal}
-                                />
-                              </div>
-                            </article>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
-              )}
-            </div>
+                {serviceListAppointments.length > limiteDaLista && (
+                  <button
+                    type="button"
+                    onClick={() => setLimiteDaLista((atual) => atual + PASSO_DA_LISTA)}
+                    className="flex min-h-12 w-full items-center justify-center rounded-b-[0.875rem] border-t border-border/70 text-sm font-medium text-primary transition-colors hover:bg-background/70"
+                  >
+                    Mostrar mais ({serviceListAppointments.length - limiteDaLista} restantes)
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -3320,7 +3230,7 @@ export function AgendaCalendar() {
                       className="flex w-full items-center justify-between gap-3 text-left"
                     >
                       <span className="text-sm font-semibold text-foreground">Múltiplos dias</span>
-                      <span className={`flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors ${form.isMultiDay ? "bg-success" : "bg-muted/20"}`}>
+                      <span className={`flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors ${form.isMultiDay ? "bg-primary" : "bg-muted/20"}`}>
                         <span className={`h-5 w-5 rounded-full bg-white shadow-card transition-transform ${form.isMultiDay ? "translate-x-4" : "translate-x-0"}`} />
                       </span>
                     </button>
@@ -3457,7 +3367,7 @@ export function AgendaCalendar() {
                   <div className="flex items-center justify-between">
                     <label className="text-sm font-semibold text-foreground">Horário</label>
                     {(form.startTime || form.endTime) && (
-                      <span className="text-xs font-medium text-success">{form.startTime || "--:--"} – {form.endTime || "--:--"}</span>
+                      <span className="text-xs font-medium text-primary">{form.startTime || "--:--"} – {form.endTime || "--:--"}</span>
                     )}
                   </div>
                   <div className="grid grid-cols-4 gap-1.5 rounded-lg border border-border bg-background p-2">
@@ -3475,10 +3385,10 @@ export function AgendaCalendar() {
                           disabled={isUnavailable}
                           onClick={() => selectTimeSlot(time)}
                           className={`flex flex-col items-center justify-center rounded-full py-1.5 text-xs font-semibold leading-tight transition-all duration-150 ${
-                            isSelectedEndpoint ? "bg-success text-white shadow-card"
-                              : isInSelectedRange ? "bg-success/20 text-success"
+                            isSelectedEndpoint ? "bg-primary text-white"
+                              : isInSelectedRange ? "bg-primary/15 text-primary"
                               : isUnavailable ? "cursor-not-allowed bg-muted/10 text-muted/40 line-through"
-                              : "bg-card text-foreground hover:bg-success/10 hover:text-success"
+                              : "bg-card text-foreground hover:bg-primary/10 hover:text-primary"
                           }`}
                         >
                           {time}
@@ -3537,7 +3447,9 @@ export function AgendaCalendar() {
       <style>{`
         @media (prefers-reduced-motion: no-preference) {
           .agenda-tab-panel-enter {
-            animation: agenda-tab-panel-enter 180ms ease-out both;
+            /* "backwards", e não "both": segurar o transform no fim fazia o
+               painel do dia se prender à página, e não à tela do celular. */
+            animation: agenda-tab-panel-enter 180ms ease-out backwards;
           }
 
           .agenda-form-enter {
@@ -3606,22 +3518,17 @@ export function AgendaCalendar() {
         }
 
         .calendar-appointment-pill {
-          display: inline-block;
+          display: block;
           max-width: 100%;
-          width: auto;
           border-radius: 4px;
-          padding: 3px 7px;
-          font-size: 9px;
-          line-height: 12px;
-          letter-spacing: 0.01em;
+          padding: 1px 6px;
+          font-size: 12px;
+          font-weight: 500;
+          line-height: 16px;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
           border: 1px solid transparent;
-        }
-
-        .calendar-pill-label {
-          font-weight: 700;
         }
 
         .status-pill-confirmed {
@@ -3669,13 +3576,6 @@ export function AgendaCalendar() {
           width: 100%;
           border-top-left-radius: 0.25rem;
           border-bottom-left-radius: 0.25rem;
-        }
-
-        .calendar-more-pill {
-          max-width: 4.5rem;
-          background: #e8e6e1;
-          color: #5a5550;
-          border-color: #c8c4be;
         }
 
         .status-confirmed-soft {
