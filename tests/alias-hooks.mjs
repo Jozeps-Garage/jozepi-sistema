@@ -25,5 +25,10 @@ export async function resolve(specifier, context, next) {
       }
     }
   }
+  // `./constants`, sem extensão, como o código do projeto escreve.
+  if (/^\.{1,2}\//.test(specifier) && !path.extname(specifier) && context.parentURL) {
+    const alvo = new URL(`${specifier}.ts`, context.parentURL);
+    if (fs.existsSync(alvo)) return next(alvo.href, context);
+  }
   return next(specifier, context);
 }

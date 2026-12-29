@@ -24,7 +24,7 @@ import {
 } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Input } from "@/components/ui/input";
+import { ChegadaESaida } from "@/components/agenda/chegada-e-saida";
 import { ClientFormModal } from "@/components/clients/client-form-modal";
 import { VehicleFormModal } from "@/components/clients/vehicle-form-modal";
 import { syncVehicles } from "@/lib/clients/sync-vehicles";
@@ -36,7 +36,10 @@ import {
 import { kindFromCategory, type QuoteServiceRow } from "@/lib/quotes/catalog";
 import { createClient } from "@/lib/supabase/client";
 import { devePuxarFocoSozinho } from "@/lib/utils/auto-focus";
-import { useBodyScrollLock } from "@/lib/utils/body-scroll-lock";
+import {
+  useBodyScrollLock,
+  useOcultarBotaoFlutuante,
+} from "@/lib/utils/body-scroll-lock";
 import { AgendaDitado, type RascunhoDitado } from "@/components/agenda/agenda-ditado";
 import { horaDeFim } from "@/lib/agenda/ditado";
 import { assertMutationRows } from "@/lib/supabase/mutations";
@@ -94,9 +97,7 @@ import type {
 } from "@/lib/agenda/types";
 import {
   timeToMinutes,
-  isTimeBetween,
   isTimeInRange,
-  rangesOverlap,
   startOfMonth,
   addMonths,
   dateKey,
@@ -105,10 +106,7 @@ import {
   getDateRangeKeys,
   getAppointmentEndDate,
   getAppointmentDurationDays,
-  getDailyTimeWindow,
-  appointmentOccursOnDate,
   formatShortDate,
-  formatAppointmentDuration,
   isAppointmentPast,
   formatLongDate,
   formatMonthTitle,
@@ -143,10 +141,25 @@ import {
   weekdays,
   timeSlots,
 } from "@/lib/agenda/constants";
+import {
+  janelaDoDia,
+  moverChegada,
+  saidaDepoisDaChegada,
+  semVaga,
+} from "@/lib/agenda/ocupacao";
 
 /** Quantos agendamentos a lista mostra por vez: são centenas, e a tela inteira
  *  de uma vez passava de quarenta telas de celular. */
 const PASSO_DA_LISTA = 40;
+
+/** Período por extenso; com mais de um dia, cada hora vai junto do seu dia. */
+function descreverPeriodo(appointment: Appointment) {
+  const fim = getAppointmentEndDate(appointment);
+  if (fim === appointment.date) {
+    return `${appointment.startTime} – ${appointment.endTime}`;
+  }
+  return `${formatShortDate(appointment.date)} ${appointment.startTime} a ${formatShortDate(fim)} ${appointment.endTime}`;
+}
 
 /** "08:00" → "8h", "09:30" → "9h30": cabe na casinha do dia. */
 function horaCurta(hora: string) {
@@ -772,7 +785,6 @@ export function AgendaCalendar() {
   const [form, setForm] = useState<AppointmentForm>({
     date: dateKey(now),
     endDate: dateKey(now),
-    isMultiDay: false,
     startTime: "",
     endTime: "",
     clientId: "",
@@ -806,6 +818,8 @@ export function AgendaCalendar() {
       serviceListActionsAppointment !== null ||
       contactAppointment !== null
   );
+  // O "+" pousava em cima do total e do salvar enquanto se agendava.
+  useOcultarBotaoFlutuante(creating);
 
   const syncFinanceRevenueForAppointment = useCallback(
     (appointment: Appointment) => syncFinanceRevenue(supabase, workshopId ?? "", appointment),
@@ -1081,6 +1095,7 @@ export function AgendaCalendar() {
           const occurrence: AppointmentOccurrence = {
             ...appointment,
             occurrenceDate,
+            janela: janelaDoDia(appointment, occurrenceDate),
             isMultiDay: durationDays > 1,
             isContinuation: index > 0,
             isFirstDay: index === 0,
@@ -1097,7 +1112,7 @@ export function AgendaCalendar() {
     );
   }, [normalizedAppointments]);
   const selectedAppointments = (appointmentsByDate[selectedKey] ?? []).sort(
-    (a, b) => a.startTime.localeCompare(b.startTime)
+    (a, b) => a.janela[0].localeCompare(b.janela[0])
   );
   const selectedTimelineLaneCount = Math.max(
     1,
@@ -1105,7 +1120,7 @@ export function AgendaCalendar() {
       ...timeSlots.map(
         (time) =>
           selectedAppointments.filter((appointment) =>
-            isTimeInRange(time, appointment.startTime, appointment.endTime)
+            isTimeInRange(time, ...appointment.janela)
           ).length
       )
     )
@@ -1119,31 +1134,31 @@ export function AgendaCalendar() {
     const laneEnds: string[] = [];
 
     return [...selectedAppointments]
-      .sort((a, b) => a.startTime.localeCompare(b.startTime))
+      .sort((a, b) => a.janela[0].localeCompare(b.janela[0]))
       .map((appointment, index, dayAppointments) => {
         const availableLaneIndex = laneEnds.findIndex(
-          (endTime) => timeToMinutes(endTime) <= timeToMinutes(appointment.startTime)
+          (endTime) => timeToMinutes(endTime) <= timeToMinutes(appointment.janela[0])
         );
         const laneIndex =
           availableLaneIndex >= 0 ? availableLaneIndex : laneEnds.length;
-        laneEnds[laneIndex] = appointment.endTime;
+        laneEnds[laneIndex] = appointment.janela[1];
       const start =
-        ((timeToMinutes(appointment.startTime) -
+        ((timeToMinutes(appointment.janela[0]) -
           timeToMinutes(BUSINESS_START_TIME)) /
           (timeToMinutes(BUSINESS_END_TIME) -
             timeToMinutes(BUSINESS_START_TIME))) *
         100;
       const width =
-        ((timeToMinutes(appointment.endTime) -
-          timeToMinutes(appointment.startTime)) /
+        ((timeToMinutes(appointment.janela[1]) -
+          timeToMinutes(appointment.janela[0])) /
           (timeToMinutes(BUSINESS_END_TIME) -
             timeToMinutes(BUSINESS_START_TIME))) *
         100;
       const connectsStart =
-        index > 0 && dayAppointments[index - 1].endTime === appointment.startTime;
+        index > 0 && dayAppointments[index - 1].janela[1] === appointment.janela[0];
       const connectsEnd =
         index < dayAppointments.length - 1 &&
-        appointment.endTime === dayAppointments[index + 1].startTime;
+        appointment.janela[1] === dayAppointments[index + 1].janela[0];
       const roundedClass =
         connectsStart && connectsEnd
           ? "rounded-none"
@@ -1177,9 +1192,9 @@ export function AgendaCalendar() {
           (appointment.status === "Pendente" ||
             appointment.status === "Confirmado") &&
           (selectedKey !== currentDateKey ||
-            timeToMinutes(appointment.endTime) > timeToMinutes(currentTime))
+            timeToMinutes(appointment.janela[1]) > timeToMinutes(currentTime))
       )
-      .sort((a, b) => a.startTime.localeCompare(b.startTime))[0] ?? null;
+      .sort((a, b) => a.janela[0].localeCompare(b.janela[0]))[0] ?? null;
   const nextAppointment = focusedAppointment ?? automaticNextAppointment;
   const selectedClient = clients.find((client) => client.id === form.clientId);
   const selectedClientVehicles = selectedClient?.vehicles ?? [];
@@ -1251,28 +1266,10 @@ export function AgendaCalendar() {
     setEditingTotalAmount(false);
     setError(null);
   }
-  const slotOccupancyForFormDate = useMemo(() => {
-    const appointmentsForDate = appointments.filter(
-      (appointment) =>
-        appointmentOccursOnDate(appointment, form.date) &&
-        appointment.id !== editingAppointmentId
-    );
-
-    return timeSlots.reduce<Map<string, number>>((acc, time) => {
-      const count = appointmentsForDate.filter((appointment) =>
-        isTimeInRange(time, appointment.startTime, appointment.endTime)
-      ).length;
-
-      acc.set(time, count);
-      return acc;
-    }, new Map());
-  }, [appointments, editingAppointmentId, form.date]);
-
   function resetForm() {
     setForm({
       date: selectedKey,
       endDate: selectedKey,
-      isMultiDay: false,
       startTime: "",
       endTime: "",
       clientId: "",
@@ -1312,7 +1309,6 @@ export function AgendaCalendar() {
       ...atual,
       date: rascunho.date,
       endDate: rascunho.date,
-      isMultiDay: false,
       startTime: rascunho.startTime,
       endTime: horaDeFim(
         rascunho.startTime,
@@ -1355,7 +1351,6 @@ export function AgendaCalendar() {
       setForm({
         date: targetKey,
         endDate: targetKey,
-        isMultiDay: false,
         startTime: "",
         endTime: "",
         clientId: linkedClient.id,
@@ -1403,7 +1398,6 @@ export function AgendaCalendar() {
         ...prev,
         date: targetKey,
         endDate: targetKey,
-        isMultiDay: false,
         serviceIds: validIds,
       }));
       setError(null);
@@ -1423,7 +1417,6 @@ export function AgendaCalendar() {
     setForm({
       date: appointment.date,
       endDate: appointmentEndDate,
-      isMultiDay: appointmentEndDate !== appointment.date,
       startTime: appointment.startTime,
       endTime: appointment.endTime,
       clientId: appointment.clientId,
@@ -1550,80 +1543,18 @@ export function AgendaCalendar() {
     });
   }
 
-  function hasAppointmentConflict(
-    startDate: string,
-    endDate: string,
-    startTime: string,
-    endTime: string
+  function mudarPeriodo(
+    periodo: Pick<AppointmentForm, "date" | "endDate" | "startTime" | "endTime">
   ) {
-    return getDateRangeKeys(startDate, endDate).some((date) => {
-      const [dayStart, dayEnd] = getDailyTimeWindow(
-        date,
-        startDate,
-        endDate,
-        startTime,
-        endTime
-      );
-
-      const appointmentsForDate = appointments.filter((appointment) => {
-        if (
-          !appointmentOccursOnDate(appointment, date) ||
-          appointment.id === editingAppointmentId
-        ) {
-          return false;
-        }
-
-        const [existingStart, existingEnd] = getDailyTimeWindow(
-          date,
-          appointment.date,
-          getAppointmentEndDate(appointment),
-          appointment.startTime,
-          appointment.endTime
-        );
-
-        return rangesOverlap(dayStart, dayEnd, existingStart, existingEnd);
-      });
-
-      return timeSlots
-        .filter((time) => isTimeInRange(time, dayStart, dayEnd))
-        .some((time) => {
-          const occupiedCount = appointmentsForDate.filter((appointment) => {
-            const [existingStart, existingEnd] = getDailyTimeWindow(
-              date,
-              appointment.date,
-              getAppointmentEndDate(appointment),
-              appointment.startTime,
-              appointment.endTime
-            );
-
-            return isTimeInRange(time, existingStart, existingEnd);
-          }).length;
-
-          return occupiedCount >= agendaCapacity;
-        });
-    });
-  }
-
-  function selectTimeSlot(time: string) {
     setError(null);
-
-    const canPickEndTime =
-      form.startTime &&
-      !form.endTime &&
-      (form.isMultiDay || timeToMinutes(time) > timeToMinutes(form.startTime));
-
-    if (!canPickEndTime) {
-      setForm((prev) => ({ ...prev, startTime: time, endTime: "" }));
-      return;
-    }
-
-    const formEndDate = form.isMultiDay ? form.endDate : form.date;
-    if (hasAppointmentConflict(form.date, formEndDate, form.startTime, time)) {
-      setError("Capacidade máxima atingida para esse intervalo.");
-      return;
-    }
-
-    setForm((prev) => ({ ...prev, endTime: time }));
+    setForm((prev) => ({
+      ...prev,
+      date: periodo.date,
+      endDate: periodo.endDate,
+      startTime: periodo.startTime,
+      endTime: periodo.endTime,
+    }));
+    if (periodo.date && periodo.date !== form.date) syncSelectedDate(periodo.date);
   }
 
   function closeForm() {
@@ -1658,8 +1589,7 @@ export function AgendaCalendar() {
     if (creating) {
       setForm((prev) => ({
         ...prev,
-        date: key,
-        endDate: prev.isMultiDay && prev.endDate >= key ? prev.endDate : key,
+        ...moverChegada(prev.date, prev.endDate, key),
       }));
     }
   }
@@ -1695,28 +1625,20 @@ export function AgendaCalendar() {
 
     if (
       !form.date ||
-      (form.isMultiDay && !form.endDate) ||
+      !form.endDate ||
       !form.startTime ||
       !form.endTime ||
       !form.clientId ||
       !form.vehicleId ||
       form.serviceIds.length === 0
     ) {
-      setError("Informe data, começo, final, cliente, veículo e serviço.");
+      setError("Informe cliente, veículo, serviço e quando o carro chega e sai.");
       return;
     }
 
-    const appointmentEndDate = form.isMultiDay ? form.endDate : form.date;
-    if (appointmentEndDate < form.date || (form.isMultiDay && appointmentEndDate === form.date)) {
-      setError("A data de término precisa ser depois da data de início.");
-      return;
-    }
-
-    if (
-      !form.isMultiDay &&
-      timeToMinutes(form.endTime) <= timeToMinutes(form.startTime)
-    ) {
-      setError("O horário final precisa ser depois do começo.");
+    const appointmentEndDate = form.endDate;
+    if (!saidaDepoisDaChegada(form)) {
+      setError("A saída precisa ser depois da chegada.");
       return;
     }
 
@@ -1728,15 +1650,8 @@ export function AgendaCalendar() {
       return;
     }
 
-    if (
-      hasAppointmentConflict(
-        form.date,
-        appointmentEndDate,
-        form.startTime,
-        form.endTime
-      )
-    ) {
-      setError("Capacidade máxima atingida para esse intervalo.");
+    if (semVaga(appointments, form, agendaCapacity, editingAppointmentId)) {
+      setError("Não há vaga em algum momento entre a chegada e a saída.");
       return;
     }
 
@@ -2181,7 +2096,13 @@ export function AgendaCalendar() {
         <AgendaDitado
           clients={clients}
           services={services}
-          proximo={nextAppointment ?? null}
+          proximo={
+            // Quem já dormiu na loja não chega hoje: a hora da chegada foi
+            // outro dia e aqui só confundiria.
+            nextAppointment?.isContinuation
+              ? { ...nextAppointment, startTime: "" }
+              : (nextAppointment ?? null)
+          }
           hoje={dateKey(wallClockInTimeZone(new Date(), timeZone))}
           onPreencher={preencherPeloDitado}
         />
@@ -2233,7 +2154,7 @@ export function AgendaCalendar() {
             {calendarDays.map((day, index) => {
               const key = dateKey(day);
               const dayAppointments = (appointmentsByDate[key] ?? []).sort((a, b) =>
-                a.startTime.localeCompare(b.startTime)
+                a.janela[0].localeCompare(b.janela[0])
               );
               const visibleAppointments = dayAppointments.slice(0, 2);
               const hiddenAppointmentsCount = Math.max(
@@ -2288,7 +2209,7 @@ export function AgendaCalendar() {
                           <span
                             key={appointment.id}
                             className={`calendar-appointment-pill ${style.calendarPill} ${multiDayClass}`}
-                            title={`${appointment.startTime} - ${appointment.endTime} • ${appointment.client}${appointment.isMultiDay ? ` • ${formatAppointmentDuration(appointment)}` : ""}`}
+                            title={`${descreverPeriodo(appointment)} • ${appointment.client}`}
                           >
                             {/* Dia seguinte do mesmo serviço: a seta no lugar
                                 da hora, e o nome continua dizendo de quem é. */}
@@ -2401,7 +2322,7 @@ export function AgendaCalendar() {
                         type="button"
                         key={`${appointment.id}-${appointment.status}`}
                         onClick={() => setFocusedAppointmentId(appointment.id)}
-                        title={`${appointment.startTime} - ${appointment.endTime} • ${appointment.client} • ${appointment.service}`}
+                        title={`${descreverPeriodo(appointment)} • ${appointment.client} • ${appointment.service}`}
                         aria-label={`Mostrar ${appointment.client} no próximo cliente`}
                         className={`timeline-block-loading timeline-service-hover absolute cursor-pointer focus:outline-none focus:ring-2 focus:ring-white/80 ${roundedClass} ${style.timelineBlock}`}
                         style={{
@@ -2429,96 +2350,31 @@ export function AgendaCalendar() {
             {!formFromServiceList && creating && (
               <form
                 onSubmit={handleSaveAppointment}
-                className={`relative overflow-visible space-y-4 rounded-lg border border-border bg-background shadow-card p-4 ${
+                className={`@container relative rounded-lg border border-border/70 bg-background p-3 sm:p-4 ${
                   formClosing ? "agenda-form-exit" : "agenda-form-enter"
                 }`}
               >
-                <div className="flex items-center justify-between">
+                <div className="mb-2 flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-foreground">
                     {editingAppointmentId ? "Editar horário" : "Novo horário"}
                   </h3>
                   <button
                     type="button"
                     onClick={closeForm}
-                    className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-card hover:text-foreground sm:min-h-0 sm:min-w-0 sm:p-1"
+                    className="-mr-2 flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-card hover:text-foreground"
                     aria-label="Fechar formulário"
                   >
                     <X size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
                   </button>
                 </div>
-                <Input
-                  label="Data"
-                  type="date"
-                  value={form.date}
-                  onChange={(event) => {
-                    const nextDate = event.target.value;
-                    setForm((prev) => ({
-                      ...prev,
-                      date: nextDate,
-                      endDate:
-                        prev.isMultiDay && prev.endDate >= nextDate
-                          ? prev.endDate
-                          : nextDate,
-                    }));
-                    if (nextDate) syncSelectedDate(nextDate);
-                  }}
-                />
-                <div className="rounded-lg border border-border bg-card shadow-card px-4 py-3 shadow-card">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        isMultiDay: !prev.isMultiDay,
-                        endDate: !prev.isMultiDay ? prev.endDate || prev.date : prev.date,
-                      }))
-                    }
-                    className="flex w-full items-center justify-between gap-3 text-left"
-                  >
-                    <span>
-                      <span className="block text-sm font-semibold text-foreground">
-                        Serviço de múltiplos dias
-                      </span>
-                      {form.isMultiDay && (
-                        <span className="mt-1 block text-xs text-muted">
-                          O horário de início vale para o primeiro dia e o final,
-                          para o último.
-                        </span>
-                      )}
-                    </span>
-                    <span
-                      className={`flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors ${
-                        form.isMultiDay ? "bg-primary" : "bg-muted/20"
-                      }`}
-                    >
-                      <span
-                        className={`h-5 w-5 rounded-full bg-white shadow-card transition-transform ${
-                          form.isMultiDay ? "translate-x-5" : "translate-x-0"
-                        }`}
-                      />
-                    </span>
-                  </button>
-                  {form.isMultiDay && (
-                    <div className="mt-3">
-                      <Input
-                        label="Data de término"
-                        type="date"
-                        min={form.date}
-                        value={form.endDate}
-                        onChange={(event) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            endDate: event.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-                  )}
-                </div>
-                <div className="space-y-2.5">
+                {/* Quem e o quê de um lado, quando do outro. Uma coluna só onde
+                    não cabem duas: esticado, cada campo virava uma faixa. */}
+                <div className="grid grid-cols-1 gap-x-6 gap-y-3 @2xl:grid-cols-2">
+                <div className="min-w-0 space-y-3">
+                <div className="space-y-1.5">
                   <label
                     htmlFor="agenda-client"
-                    className="block text-sm font-semibold text-foreground"
+                    className="label-caps"
                   >
                     Cliente
                   </label>
@@ -2572,10 +2428,10 @@ export function AgendaCalendar() {
                     </p>
                   )}
                 </div>
-                <div className="space-y-2.5">
+                <div className="space-y-1.5">
                   <label
                     htmlFor="agenda-vehicle"
-                    className="block text-sm font-semibold text-foreground"
+                    className="label-caps"
                   >
                     Veículo
                   </label>
@@ -2641,84 +2497,72 @@ export function AgendaCalendar() {
                     emptyText={
                       loadingServices
                         ? "Carregando serviços..."
-                        : "Nenhum serviço ainda. Selecione coatings, stages ou serviços."
+                        : "Nenhum serviço ainda."
                     }
                   />
                 </div>
 
-                  <div className="rounded-lg border border-border bg-card shadow-card px-4 py-3 shadow-card">
-                    <div className="flex items-start justify-between gap-3">
-                      <span className="min-w-0 text-sm font-medium text-muted">
-                        Total dos serviços
-                      </span>
-                      <div className="min-w-0 text-right">
-                        {editingTotalAmount ? (
-                          <div className="flex items-center justify-end gap-1">
-                            <span className="text-base font-bold text-foreground">
-                              R$
-                            </span>
-                            <input
-                              aria-label="Valor do agendamento"
-                              type="text"
-                              inputMode="decimal"
-                              autoFocus
-                              value={form.totalAmount}
-                              onChange={(event) =>
-                                setForm((prev) => ({
-                                  ...prev,
-                                  totalAmount: event.target.value,
-                                }))
+                  <div className="flex min-h-10 items-center justify-between gap-3">
+                    <span className="label-caps">Total dos serviços</span>
+                    {editingTotalAmount ? (
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-sm font-semibold text-foreground">
+                          R$
+                          <input
+                            aria-label="Valor do agendamento"
+                            type="text"
+                            inputMode="decimal"
+                            autoFocus
+                            value={form.totalAmount}
+                            onChange={(event) =>
+                              setForm((prev) => ({
+                                ...prev,
+                                totalAmount: event.target.value,
+                              }))
+                            }
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                saveTotalAmount();
                               }
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") {
-                                  event.preventDefault();
-                                  saveTotalAmount();
-                                }
-                              }}
-                              className="w-[7.5rem] bg-transparent text-right text-base font-bold text-foreground outline-none placeholder:text-muted/50 focus:underline focus:decoration-success focus:underline-offset-4"
-                            />
-                          </div>
-                        ) : (
-                          <span className="text-base font-bold text-foreground">
-                            {formatCurrency(displayTotalAmount)}
-                          </span>
-                        )}
-
-                        <div className="mt-1 flex items-center justify-end gap-2">
-                          {editingTotalAmount ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={saveTotalAmount}
-                                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-card transition-all hover:bg-emerald-700"
-                              >
-                                Salvar
-                              </button>
-                              <button
-                                type="button"
-                                onClick={resetTotalAmountToServicesSum}
-                                className="text-xs font-semibold text-muted transition-colors hover:text-foreground"
-                              >
-                                Usar soma
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={startEditingTotalAmount}
-                              className="text-xs font-semibold text-foreground transition-colors hover:text-success"
-                            >
-                              Editar
-                            </button>
-                          )}
-                        </div>
+                            }}
+                            className="w-20 bg-transparent text-right outline-none"
+                          />
+                        </span>
+                        <button
+                          type="button"
+                          onClick={saveTotalAmount}
+                          className="min-h-10 text-xs font-semibold text-primary"
+                        >
+                          Salvar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={resetTotalAmountToServicesSum}
+                          className="min-h-10 text-xs font-medium text-muted transition-colors hover:text-foreground"
+                        >
+                          Usar soma
+                        </button>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <span className="text-base font-semibold tabular-nums text-foreground">
+                          {formatCurrency(displayTotalAmount)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={startEditingTotalAmount}
+                          className="min-h-10 text-xs font-semibold text-primary"
+                        >
+                          Editar
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="border-t border-border pt-3">
+                  <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-foreground">
+                      <span className="label-caps">
                         Observação
                       </span>
                       {!form.notes.trim() && !notesPanelOpen && (
@@ -2803,74 +2647,16 @@ export function AgendaCalendar() {
                       </div>
                     ) : null}
                   </div>
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-sm font-semibold text-foreground">
-                      Horário
-                    </label>
-                    {(form.startTime || form.endTime) && (
-                      <span className="text-xs font-medium text-primary">
-                        {form.startTime || "--:--"} até {form.endTime || "--:--"}
-                      </span>
-                    )}
-                  </div>
-                  <div className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto rounded-lg border border-border bg-card p-2.5 shadow-card sm:grid-cols-4">
-                    {timeSlots.map((time) => {
-                      const isSelectedEndpoint =
-                        form.startTime === time || form.endTime === time;
-                      const isInSelectedRange =
-                        !form.isMultiDay &&
-                        form.startTime &&
-                        form.endTime &&
-                        isTimeBetween(time, form.startTime, form.endTime);
-                      const occupiedCount = slotOccupancyForFormDate.get(time) ?? 0;
-                      const isFull = occupiedCount >= agendaCapacity;
-                      const isConflictingEndTime =
-                        !!form.startTime &&
-                        !form.endTime &&
-                        (form.isMultiDay || timeToMinutes(time) > timeToMinutes(form.startTime)) &&
-                        hasAppointmentConflict(
-                          form.date,
-                          form.isMultiDay ? form.endDate : form.date,
-                          form.startTime,
-                          time
-                        );
-                      const isUnavailable = isFull || isConflictingEndTime;
-                      const showOccupancy = occupiedCount > 0 || isFull;
-
-                      return (
-                        <button
-                          type="button"
-                          key={time}
-                          disabled={isUnavailable}
-                          onClick={() => selectTimeSlot(time)}
-                          className={`flex min-h-11 flex-col items-center justify-center rounded-full px-2 py-2 text-sm font-semibold leading-tight transition-all duration-200 sm:min-h-0 ${
-                            isSelectedEndpoint
-                              ? "bg-primary text-white"
-                              : isInSelectedRange
-                                ? "bg-primary/15 text-primary"
-                              : isUnavailable
-                                ? "cursor-not-allowed bg-muted/10 text-muted/50 line-through"
-                                : "bg-background text-foreground hover:bg-primary/10 hover:text-primary"
-                          }`}
-                        >
-                          <span className={isFull ? "line-through" : ""}>{time}</span>
-                          {showOccupancy && (
-                            <span className="mt-0.5 text-[11px] font-bold opacity-80">
-                              {isFull
-                                ? `${agendaCapacity}/${agendaCapacity} lotado`
-                                : `${occupiedCount}/${agendaCapacity} vagas`}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[11px] text-muted">
-                    Clique no começo e depois no final. Expediente das{" "}
-                    {BUSINESS_START_TIME} às {BUSINESS_END_TIME}.
-                  </p>
                 </div>
+                <div className="min-w-0 space-y-3">
+                <ChegadaESaida
+                  key={editingAppointmentId ?? "novo"}
+                  valor={form}
+                  onChange={mudarPeriodo}
+                  agendamentos={appointments}
+                  capacidade={agendaCapacity}
+                  editandoId={editingAppointmentId}
+                />
                 {error && <p className="text-xs text-danger">{error}</p>}
                 <Button
                   type="submit"
@@ -2885,6 +2671,8 @@ export function AgendaCalendar() {
                       ? "Salvar alterações"
                       : "Salvar na agenda"}
                 </Button>
+                </div>
+                </div>
               </form>
             )}
 
@@ -2904,7 +2692,13 @@ export function AgendaCalendar() {
                         {appointment.client}
                       </p>
                       <p className="shrink-0 text-sm font-medium tabular-nums text-foreground">
-                        {appointment.startTime} – {appointment.endTime}
+                        {!appointment.isMultiDay
+                          ? `${appointment.startTime} – ${appointment.endTime}`
+                          : appointment.isFirstDay
+                            ? `chega ${appointment.startTime}`
+                            : appointment.isLastDay
+                              ? `sai ${appointment.endTime}`
+                              : "o dia todo"}
                       </p>
                     </div>
                     <p className="mt-0.5 text-xs text-muted">
@@ -2912,8 +2706,7 @@ export function AgendaCalendar() {
                     </p>
                     {appointment.isMultiDay && (
                       <p className="mt-0.5 text-xs font-medium text-primary">
-                        {formatAppointmentDuration(appointment)}
-                        {appointment.isContinuation ? " · continuação" : ""}
+                        {descreverPeriodo(appointment)}
                       </p>
                     )}
                     <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -3116,7 +2909,9 @@ export function AgendaCalendar() {
                           </p>
                           <div className="mt-1 flex items-center justify-between gap-3">
                             <p className="min-w-0 text-xs text-muted">
-                              {dateLabel} · {timeLabel}
+                              {endDate !== appointment.date
+                                ? descreverPeriodo(appointment)
+                                : `${dateLabel} · ${timeLabel}`}
                             </p>
                             {statusBadge}
                           </div>
@@ -3206,41 +3001,6 @@ export function AgendaCalendar() {
               <div className="grid grid-cols-1 gap-0 sm:grid-cols-2">
                 {/* Left column — fields */}
                 <div className="space-y-4 border-b border-border p-5 sm:border-b-0 sm:border-r">
-                  {/* Date */}
-                  <Input
-                    label="Data"
-                    type="date"
-                    value={form.date}
-                    onChange={(event) => {
-                      const nextDate = event.target.value;
-                      setForm((prev) => ({
-                        ...prev,
-                        date: nextDate,
-                        endDate: prev.isMultiDay && prev.endDate >= nextDate ? prev.endDate : nextDate,
-                      }));
-                      if (nextDate) syncSelectedDate(nextDate);
-                    }}
-                  />
-
-                  {/* Multi-day toggle */}
-                  <div className="rounded-lg border border-border bg-background px-3 py-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setForm((prev) => ({ ...prev, isMultiDay: !prev.isMultiDay, endDate: !prev.isMultiDay ? prev.endDate || prev.date : prev.date }))}
-                      className="flex w-full items-center justify-between gap-3 text-left"
-                    >
-                      <span className="text-sm font-semibold text-foreground">Múltiplos dias</span>
-                      <span className={`flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors ${form.isMultiDay ? "bg-primary" : "bg-muted/20"}`}>
-                        <span className={`h-5 w-5 rounded-full bg-white shadow-card transition-transform ${form.isMultiDay ? "translate-x-4" : "translate-x-0"}`} />
-                      </span>
-                    </button>
-                    {form.isMultiDay && (
-                      <div className="mt-2.5">
-                        <Input label="Data de término" type="date" min={form.date} value={form.endDate} onChange={(e) => setForm((prev) => ({ ...prev, endDate: e.target.value }))} />
-                      </div>
-                    )}
-                  </div>
-
                   {/* Cliente */}
                   <div className="space-y-2">
                     <label htmlFor="modal-client" className="text-sm font-semibold text-foreground">Cliente</label>
@@ -3364,42 +3124,14 @@ export function AgendaCalendar() {
 
                 {/* Right column — horário + save */}
                 <div className="flex flex-col gap-3 p-5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-sm font-semibold text-foreground">Horário</label>
-                    {(form.startTime || form.endTime) && (
-                      <span className="text-xs font-medium text-primary">{form.startTime || "--:--"} – {form.endTime || "--:--"}</span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-4 gap-1.5 rounded-lg border border-border bg-background p-2">
-                    {timeSlots.map((time) => {
-                      const isSelectedEndpoint = form.startTime === time || form.endTime === time;
-                      const isInSelectedRange = !form.isMultiDay && form.startTime && form.endTime && isTimeBetween(time, form.startTime, form.endTime);
-                      const occupiedCount = slotOccupancyForFormDate.get(time) ?? 0;
-                      const isFull = occupiedCount >= agendaCapacity;
-                      const isConflictingEndTime = !!form.startTime && !form.endTime && (form.isMultiDay || timeToMinutes(time) > timeToMinutes(form.startTime)) && hasAppointmentConflict(form.date, form.isMultiDay ? form.endDate : form.date, form.startTime, time);
-                      const isUnavailable = isFull || isConflictingEndTime;
-                      return (
-                        <button
-                          type="button"
-                          key={time}
-                          disabled={isUnavailable}
-                          onClick={() => selectTimeSlot(time)}
-                          className={`flex flex-col items-center justify-center rounded-full py-1.5 text-xs font-semibold leading-tight transition-all duration-150 ${
-                            isSelectedEndpoint ? "bg-primary text-white"
-                              : isInSelectedRange ? "bg-primary/15 text-primary"
-                              : isUnavailable ? "cursor-not-allowed bg-muted/10 text-muted/40 line-through"
-                              : "bg-card text-foreground hover:bg-primary/10 hover:text-primary"
-                          }`}
-                        >
-                          {time}
-                          {(occupiedCount > 0 || isFull) && (
-                            <span className="text-[11px] font-bold opacity-70">{isFull ? "lotado" : `${occupiedCount}/${agendaCapacity}`}</span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[11px] text-muted">Clique no início e depois no fim. Expediente das {BUSINESS_START_TIME} às {BUSINESS_END_TIME}.</p>
+                <ChegadaESaida
+                  key={editingAppointmentId ?? "novo"}
+                  valor={form}
+                  onChange={mudarPeriodo}
+                  agendamentos={appointments}
+                  capacidade={agendaCapacity}
+                  editandoId={editingAppointmentId}
+                />
                   <div className="mt-auto space-y-2 pt-2">
                     {error && <p className="text-xs text-danger">{error}</p>}
                     <Button

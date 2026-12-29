@@ -26,6 +26,7 @@ import {
   BUSINESS_START_TIME,
   SLOT_INTERVAL_MINUTES,
 } from "@/lib/agenda/constants";
+import { moverChegada, saidaDepoisDaChegada } from "@/lib/agenda/ocupacao";
 import type { AgendaService } from "@/lib/agenda/types";
 import type { QuoteServiceRow } from "@/lib/quotes/catalog";
 import type { Client } from "@/types/client";
@@ -79,6 +80,7 @@ export function AppointmentSheet({
   const [selectedItems, setSelectedItems] = useState<ResolvedCatalogItem[]>([]);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [date, setDate] = useState(todayKey());
+  const [endDate, setEndDate] = useState(todayKey());
   const [startTime, setStartTime] = useState("08:00");
   const [endTime, setEndTime] = useState("09:00");
   const [amount, setAmount] = useState("");
@@ -145,9 +147,15 @@ export function AppointmentSheet({
     return minutesToTime(timeToMinutes(start) + durationForIds(ids));
   }
 
+  /** A duração dos serviços só sugere a saída no mesmo dia: se o carro dorme na
+   *  loja, a hora escolhida é a que vale. */
+  function sugerirSaida(start: string, ids: string[]) {
+    if (endDate === date) setEndTime(deriveEnd(start, ids));
+  }
+
   function handleStartChange(value: string) {
     setStartTime(value);
-    setEndTime(deriveEnd(value, serviceIds));
+    sugerirSaida(value, serviceIds);
   }
 
   function reset() {
@@ -156,6 +164,7 @@ export function AppointmentSheet({
     setSelectedItems([]);
     setCatalogOpen(false);
     setDate(todayKey());
+    setEndDate(todayKey());
     setStartTime("08:00");
     setAmount("");
     setNotes("");
@@ -171,7 +180,7 @@ export function AppointmentSheet({
   function removeService(serviceId: string) {
     const next = selectedItems.filter((item) => item.serviceId !== serviceId);
     setSelectedItems(next);
-    setEndTime(deriveEnd(startTime, next.map((item) => item.serviceId)));
+    sugerirSaida(startTime, next.map((item) => item.serviceId));
   }
 
   function handleCatalogAdded(
@@ -185,7 +194,7 @@ export function AppointmentSheet({
       ),
     ];
     setSelectedItems(next);
-    setEndTime(deriveEnd(startTime, next.map((item) => item.serviceId)));
+    sugerirSaida(startTime, next.map((item) => item.serviceId));
 
     for (const item of items) {
       if (services.some((service) => service.id === item.serviceId)) continue;
@@ -209,12 +218,12 @@ export function AppointmentSheet({
       setError("Selecione o cliente e o veículo.");
       return;
     }
-    if (!date || !startTime) {
-      setError("Informe data e horário.");
+    if (!date || !endDate || !startTime || !endTime) {
+      setError("Informe quando o carro chega e quando sai.");
       return;
     }
-    if (endTime <= startTime) {
-      setError("A hora de fim deve ser após o início.");
+    if (!saidaDepoisDaChegada({ date, endDate, startTime, endTime })) {
+      setError("A saída precisa ser depois da chegada.");
       return;
     }
 
@@ -240,7 +249,7 @@ export function AppointmentSheet({
           total_amount: total,
           notes: notes.trim() || null,
           scheduled_date: date,
-          scheduled_end_date: date,
+          scheduled_end_date: endDate,
           scheduled_start: startTime,
           scheduled_end: endTime,
           status: "aberta",
@@ -325,21 +334,34 @@ export function AppointmentSheet({
             }
           />
 
-          <Input
-            label="Data"
-            type="date"
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-          />
+          {/* Dia e hora dos dois lados: o carro pode chegar à tarde e sair na
+              manhã seguinte, sem nada para ligar antes. */}
           <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Chega"
+              type="date"
+              value={date}
+              onChange={(event) => {
+                const novo = moverChegada(date, endDate, event.target.value);
+                setDate(novo.date);
+                setEndDate(novo.endDate);
+              }}
+            />
             <Dropdown
-              label="Início"
+              label="Hora da chegada"
               value={startTime}
               onChange={handleStartChange}
               options={slots}
             />
+            <Input
+              label="Sai"
+              type="date"
+              min={date}
+              value={endDate}
+              onChange={(event) => setEndDate(event.target.value)}
+            />
             <Dropdown
-              label="Fim"
+              label="Hora da saída"
               value={endTime}
               onChange={setEndTime}
               options={slots}

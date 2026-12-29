@@ -65,8 +65,12 @@ function applyOverflowLock() {
  */
 const ouvintesDaTrava = new Set<(travado: boolean) => void>();
 
+/** Formulários abertos na própria página: não travam a rolagem, mas também
+ *  não podem ter o botão flutuante por cima dos campos. */
+let ocultacoes = 0;
+
 function avisarOuvintes() {
-  const travado = lockCount > 0;
+  const travado = temAlgoAberto();
   ouvintesDaTrava.forEach((ouvinte) => ouvinte(travado));
 }
 
@@ -77,8 +81,9 @@ export function subscribeBodyScrollLock(ouvinte: (travado: boolean) => void) {
   };
 }
 
-export function isBodyScrollLocked() {
-  return lockCount > 0;
+/** Há algo aberto que pede o botão flutuante fora do caminho. */
+export function temAlgoAberto() {
+  return lockCount > 0 || ocultacoes > 0;
 }
 
 export function forceUnlockBodyScrollIfIdle() {
@@ -126,6 +131,19 @@ export function useBodyScrollLock(active: boolean) {
     if (!active) return;
     return lockBodyScroll();
   }, [active]);
+}
+
+/** Esconde o botão flutuante sem prender a página. */
+export function useOcultarBotaoFlutuante(ativo: boolean) {
+  useEffect(() => {
+    if (!ativo) return;
+    ocultacoes += 1;
+    avisarOuvintes();
+    return () => {
+      ocultacoes = Math.max(0, ocultacoes - 1);
+      avisarOuvintes();
+    };
+  }, [ativo]);
 }
 
 export function BodyScrollLockGuard() {

@@ -11,7 +11,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
-  isBodyScrollLocked,
+  temAlgoAberto,
   subscribeBodyScrollLock,
 } from "@/lib/utils/body-scroll-lock";
 import { fetchClients, fetchServices } from "@/lib/agenda/queries";
@@ -57,7 +57,7 @@ export function QuickActionsFab({ workshopId }: { workshopId: string }) {
   const [dialogoAberto, setDialogoAberto] = useState(false);
 
   useEffect(() => {
-    setDialogoAberto(isBodyScrollLocked());
+    setDialogoAberto(temAlgoAberto());
     return subscribeBodyScrollLock(setDialogoAberto);
   }, []);
 

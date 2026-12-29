@@ -122,15 +122,6 @@ export function formatShortDate(date: string) {
   }).format(parseLocalDate(date));
 }
 
-export function formatAppointmentDuration(appointment: Pick<Appointment, "date" | "endDate">) {
-  const durationDays = getAppointmentDurationDays(appointment);
-  const endDate = getAppointmentEndDate(appointment);
-
-  if (durationDays <= 1) return "1 dia";
-
-  return `${durationDays} dias • ${formatShortDate(appointment.date)} a ${formatShortDate(endDate)}`;
-}
-
 export function isAppointmentPast(appointment: Appointment, now: Date) {
   return new Date(`${getAppointmentEndDate(appointment)}T${appointment.endTime}:00`) <= now;
 }

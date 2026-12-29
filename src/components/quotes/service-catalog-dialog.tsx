@@ -148,7 +148,7 @@ export function SelectedCatalogItems({
       </div>
       <div className="overflow-hidden rounded-lg border border-border bg-card">
         {items.length === 0 ? (
-          <p className="px-3 py-4 text-center text-xs text-muted">{emptyText}</p>
+          <p className="px-3 py-2.5 text-xs text-muted">{emptyText}</p>
         ) : (
           <table className="w-full table-fixed">
             {/* A coluna do remover era 5% da largura — 17px numa tela de

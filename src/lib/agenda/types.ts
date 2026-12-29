@@ -21,7 +21,6 @@ export interface Appointment {
 export interface AppointmentForm {
   date: string;
   endDate: string;
-  isMultiDay: boolean;
   startTime: string;
   endTime: string;
   clientId: string;
@@ -87,6 +86,8 @@ export interface SelectOption {
 
 export interface AppointmentOccurrence extends Appointment {
   occurrenceDate: string;
+  /** De que horas a que horas o carro está na loja neste dia. */
+  janela: [string, string];
   isMultiDay: boolean;
   isContinuation: boolean;
   isFirstDay: boolean;
