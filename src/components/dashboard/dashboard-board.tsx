@@ -39,6 +39,10 @@ export function DashboardBoard({ data }: { data: DashboardData }) {
           que tem dentro, em vez de esticar para acompanhar o vizinho. As notas
           pegam a sobra, que é onde espaço em branco serve para alguma coisa.
 
+          As duas listas que crescem, contas e agenda, ficam uma de cada lado:
+          juntas na direita, numa semana cheia elas desciam a página sozinhas,
+          com a esquerda vazia.
+
           No celular as colunas se desfazem (`contents`) e a ordem é outra: as
           notas primeiro, para dar de cara com elas, e o que se deve antes da
           agenda. */}
@@ -47,9 +51,14 @@ export function DashboardBoard({ data }: { data: DashboardData }) {
           <div className="order-2">
             <RevenueWidget data={data} />
           </div>
-          <div className="order-3 grid grid-cols-2 gap-3 lg:gap-4">
-            <ServicesWidget data={data} />
-            <ClientsWidget data={data} />
+          <div className="contents lg:order-3 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start lg:gap-4">
+            <div className="order-3 grid grid-cols-2 gap-3 lg:grid-cols-1 lg:gap-4">
+              <ServicesWidget data={data} />
+              <ClientsWidget data={data} />
+            </div>
+            <div className="order-5 min-w-0">
+              <AgendaWidget data={data} />
+            </div>
           </div>
         </div>
         <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-4">
@@ -63,9 +72,6 @@ export function DashboardBoard({ data }: { data: DashboardData }) {
           )}
           <div className="order-4">
             <CashflowWidget data={data} />
-          </div>
-          <div className="order-5">
-            <AgendaWidget data={data} />
           </div>
         </div>
       </div>

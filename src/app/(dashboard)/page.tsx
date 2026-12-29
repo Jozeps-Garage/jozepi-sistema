@@ -162,7 +162,9 @@ export default async function DashboardPage() {
       .in("status", ["aberta", "em_andamento"])
       .order("scheduled_date")
       .order("scheduled_start")
-      .limit(10);
+      // Só um teto: o cartão mostra as primeiras e diz quantas faltam, e com
+      // dez a conta saía errada numa semana cheia.
+      .limit(100);
 
     weekAppointments = (weekData as AppointmentRow[] | null) ?? [];
 

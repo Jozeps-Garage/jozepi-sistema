@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   WarningCircle,
@@ -23,6 +24,30 @@ import {
 
 const CARD_LINK =
   "text-xs font-medium text-premium-ink transition-opacity hover:opacity-70";
+
+const LINHAS_DA_AGENDA = 5;
+const LINHAS_DE_CONTA = 3;
+
+/** As primeiras linhas e um botão para o resto. Lista inteira empurrava a
+ *  página, e com rolagem própria escondia linhas dentro do cartão. */
+function useListaCurta<T>(itens: T[], limite: number) {
+  const [aberta, setAberta] = useState(false);
+  // Um botão no lugar de uma linha só não economiza nada.
+  const cabe = itens.length <= limite + 1;
+  return {
+    visiveis: cabe || aberta ? itens : itens.slice(0, limite),
+    botao: cabe ? null : (
+      <button
+        type="button"
+        onClick={() => setAberta((atual) => !atual)}
+        aria-expanded={aberta}
+        className={`flex min-h-9 items-center ${CARD_LINK}`}
+      >
+        {aberta ? "Mostrar menos" : `Ver mais ${itens.length - limite}`}
+      </button>
+    ),
+  };
+}
 
 /** O número do mês e a história dele no mesmo cartão: separados, o gráfico
  *  ficava no fim da página, longe do valor que ele explica. */
@@ -78,9 +103,20 @@ export function ServicesWidget({ data }: { data: DashboardData }) {
   );
 }
 
+/** "Ter 29": são só os próximos sete dias, o mês não faz falta, e com ele a
+ *  data quebrava em três linhas. */
+function diaDaSemana(data: string) {
+  const [semana] = formatShortDate(data).split(/[.,]/);
+  return `${semana} ${Number(data.slice(8, 10))}`;
+}
+
 export function AgendaWidget({ data }: { data: DashboardData }) {
+  const { visiveis, botao } = useListaCurta(
+    data.weekAppointments,
+    LINHAS_DA_AGENDA
+  );
   return (
-    <div className="card-surface flex h-full min-h-0 flex-col">
+    <div className="card-surface">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="section-title">Agenda da semana</h2>
         <Link href="/agenda" className={`shrink-0 ${CARD_LINK}`}>
@@ -91,8 +127,8 @@ export function AgendaWidget({ data }: { data: DashboardData }) {
       {data.weekAppointments.length === 0 ? (
         <p className="text-sm text-muted">Nenhum agendamento esta semana</p>
       ) : (
-        <ul className="max-h-72 space-y-1 overflow-y-auto">
-          {data.weekAppointments.map((appt) => {
+        <ul className="space-y-1">
+          {visiveis.map((appt) => {
             const clientName = getClientName(appt.clients);
             const service = getServiceNames(appt.service_order_items);
             const phone = getClientPhone(appt.clients);
@@ -120,7 +156,7 @@ export function AgendaWidget({ data }: { data: DashboardData }) {
                         isToday ? "text-premium-ink" : "text-muted"
                       )}
                     >
-                      {isToday ? "Hoje" : formatShortDate(appt.scheduled_date)}
+                      {isToday ? "Hoje" : diaDaSemana(appt.scheduled_date)}
                     </p>
                     {appt.scheduled_start && (
                       <p className="text-xs font-medium text-foreground">
@@ -162,6 +198,7 @@ export function AgendaWidget({ data }: { data: DashboardData }) {
           })}
         </ul>
       )}
+      {botao}
     </div>
   );
 }
@@ -282,6 +319,7 @@ function ContasEmAberto({
   linhas: LinhaDeConta[];
   tom: string;
 }) {
+  const { visiveis, botao } = useListaCurta(linhas, LINHAS_DE_CONTA);
   return (
     <div className="py-2 last:pb-0">
       <div className="flex items-baseline justify-between gap-3">
@@ -295,8 +333,8 @@ function ContasEmAberto({
         )}
       </div>
       {linhas.length > 0 && (
-        <ul className="mt-1 max-h-44 overflow-y-auto">
-          {linhas.map((linha) => (
+        <ul className="mt-1">
+          {visiveis.map((linha) => (
             <li
               key={linha.id}
               className="flex items-center justify-between gap-3 py-1.5"
@@ -320,6 +358,7 @@ function ContasEmAberto({
           ))}
         </ul>
       )}
+      {botao}
     </div>
   );
 }
