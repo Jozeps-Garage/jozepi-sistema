@@ -66,13 +66,10 @@ import {
   produtoDeMesmoNome,
   sugerirProdutos,
 } from "@/lib/products/linha-da-nota";
-import { productFromInvoiceLine } from "@/lib/products/stock-entry";
-import { saveSupabaseProduct } from "@/lib/products/supabase-catalog";
-import { loadStockItems, recordMovement } from "@/lib/products/stock-repo";
+import { porNotaNoEstoque } from "@/lib/products/entrada-da-nota";
 import {
   STOCK_KIND_LABEL,
   STOCK_KIND_OPTIONS,
-  type StockItem,
   type StockKind,
 } from "@/lib/products/stock";
 import { SupplierQuickForm } from "@/components/suppliers/supplier-quick-form";
@@ -84,6 +81,7 @@ import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
 import { fetchOwnWorkshop } from "@/lib/supabase/current-profile";
 import { formatCurrency } from "@/lib/utils/format";
+import { lerNumeroDigitado } from "@/lib/utils/money";
 import { useAoRegistrarRapido } from "@/lib/utils/registro-rapido";
 import {
   defaultAccountId,
@@ -502,6 +500,12 @@ interface StockProduct {
   onHand: number;
 }
 
+/** Fora do componente para ser sempre a mesma função: assim roda uma vez, quando
+ *  o aviso aparece, e não a cada desenho da página. */
+function trazerParaATela(elemento: HTMLElement | null) {
+  elemento?.scrollIntoView({ block: "nearest" });
+}
+
 /** Apagar a despesa não desfaz a compra no estoque, e quem apaga precisa saber. */
 function stockStaysNote(entries: { items?: TransactionItem[] }[]) {
   const entered = entries.some((entry) =>
@@ -587,7 +591,7 @@ function buildInstallments(
 }
 
 function sumInstallments(rows: InstallmentDraft[]) {
-  return rows.reduce((total, row) => total + (parseFilterAmount(row.amount) ?? 0), 0);
+  return rows.reduce((total, row) => total + (lerNumeroDigitado(row.amount) ?? 0), 0);
 }
 
 interface DateRange {
@@ -724,19 +728,6 @@ function createFinanceFilterState(
   };
 }
 
-/**
- * Mesma convenção do resto do app (parseCurrencyInput): ponto é separador de
- * milhar e vírgula é decimal, então "1.000" é mil e não um. Diferença é que
- * aqui campo vazio ou rabisco devolve null em vez de estourar — é filtro, não
- * formulário.
- */
-function parseFilterAmount(value: string) {
-  const cleaned = value.trim().replace(/[^\d,.-]/g, "");
-  if (!cleaned) return null;
-  const parsed = Number(cleaned.replace(/\./g, "").replace(",", "."));
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
 /** Quantos filtros estão valendo — vira o contador no botão do funil. */
 function countActiveFinanceFilters(filters: FinanceFilterState) {
   return [
@@ -749,8 +740,8 @@ function countActiveFinanceFilters(filters: FinanceFilterState) {
     filters.category !== categoryFilterAll,
     filters.account !== categoryFilterAll,
     filters.party !== categoryFilterAll,
-    parseFilterAmount(filters.minAmount) !== null,
-    parseFilterAmount(filters.maxAmount) !== null,
+    lerNumeroDigitado(filters.minAmount) !== null,
+    lerNumeroDigitado(filters.maxAmount) !== null,
   ].filter(Boolean).length;
 }
 
@@ -805,9 +796,9 @@ function matchesFinanceFilter(
     }
   }
 
-  const min = parseFilterAmount(filters.minAmount);
+  const min = lerNumeroDigitado(filters.minAmount);
   if (min !== null && entry.amount < min) return false;
-  const max = parseFilterAmount(filters.maxAmount);
+  const max = lerNumeroDigitado(filters.maxAmount);
   if (max !== null && entry.amount > max) return false;
 
   const term = normalizeForSearch(filters.search.trim());
@@ -3246,9 +3237,9 @@ function TransactionList({
                         <div className="mt-1.5 space-y-1">
                           {entry.items.map((item) => {
                             const quantity =
-                              parseFilterAmount(item.quantity) ?? 1;
+                              lerNumeroDigitado(item.quantity) ?? 1;
                             const unit =
-                              parseFilterAmount(item.unitAmount) ?? 0;
+                              lerNumeroDigitado(item.unitAmount) ?? 0;
                             return (
                               <div
                                 key={item.uiKey}
@@ -3591,8 +3582,8 @@ function TransactionList({
 /** Soma dos itens, ignorando linha em branco e número que não dá número. */
 function sumTransactionItems(items: TransactionItem[]) {
   return items.reduce((total, item) => {
-    const quantity = parseFilterAmount(item.quantity) ?? 1;
-    const unit = parseFilterAmount(item.unitAmount) ?? 0;
+    const quantity = lerNumeroDigitado(item.quantity) ?? 1;
+    const unit = lerNumeroDigitado(item.unitAmount) ?? 0;
     return total + quantity * unit;
   }, 0);
 }
@@ -3635,11 +3626,11 @@ function transactionItemsFromRow(value: unknown): TransactionItem[] {
 /** Do formulário para o banco. Linha sem descrição e sem valor é descartada. */
 function transactionItemsToRow(items: TransactionItem[]) {
   return items
-    .filter((item) => item.description.trim() || parseFilterAmount(item.unitAmount))
+    .filter((item) => item.description.trim() || lerNumeroDigitado(item.unitAmount))
     .map((item) => ({
       description: item.description.trim(),
-      quantity: parseFilterAmount(item.quantity) ?? 1,
-      unitAmount: parseFilterAmount(item.unitAmount) ?? 0,
+      quantity: lerNumeroDigitado(item.quantity) ?? 1,
+      unitAmount: lerNumeroDigitado(item.unitAmount) ?? 0,
       productId: item.productId || undefined,
       volumeMl: item.volumeMl.trim() || undefined,
       stockApplied: item.stockApplied === true ? true : undefined,
@@ -3838,7 +3829,7 @@ function ItemTotalInput({
   onChangeTotal: (unitAmount: string) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const unit = parseFilterAmount(unitAmount) ?? 0;
+  const unit = lerNumeroDigitado(unitAmount) ?? 0;
   const computed = unit > 0 ? formatMoneyInput(quantity * unit) : "";
 
   return (
@@ -3851,7 +3842,7 @@ function ItemTotalInput({
       onChange={(event) => {
         const typed = event.target.value;
         setDraft(typed);
-        const total = parseFilterAmount(typed);
+        const total = lerNumeroDigitado(typed);
         if (total === null) {
           onChangeTotal("");
           return;
@@ -4021,10 +4012,10 @@ function TransactionFormCard({
   const itemsTotal = sumTransactionItems(form.items);
   const showPayment = !sharedFieldsOnly;
   const installmentsTotal = sumInstallments(form.installments);
-  const grossValue = parseFilterAmount(form.amount) ?? 0;
-  const discountTyped = parseFilterAmount(form.discountValue) ?? 0;
+  const grossValue = lerNumeroDigitado(form.amount) ?? 0;
+  const discountTyped = lerNumeroDigitado(form.discountValue) ?? 0;
   const discountMoney = discountAmount(grossValue, form.discountType, discountTyped);
-  const surchargeMoney = surchargeAmount(parseFilterAmount(form.surchargeValue) ?? 0);
+  const surchargeMoney = surchargeAmount(lerNumeroDigitado(form.surchargeValue) ?? 0);
   // Daqui para baixo, "amount" é o que realmente se paga: é ele que vira
   // parcela, que fecha com as parcelas e que vai para o banco.
   const amountValue = netFromGross(
@@ -4083,12 +4074,12 @@ function TransactionFormCard({
   }): Partial<TransactionForm> {
     if (!form.installmentsEnabled) return {};
     // Parcela-se o que se paga, não o de tabela.
-    const gross = parseFilterAmount(patch.amount ?? form.amount) ?? 0;
+    const gross = lerNumeroDigitado(patch.amount ?? form.amount) ?? 0;
     const total = netFromGross(
       gross,
       patch.discountType ?? form.discountType,
-      parseFilterAmount(patch.discountValue ?? form.discountValue) ?? 0,
-      parseFilterAmount(patch.surchargeValue ?? form.surchargeValue) ?? 0
+      lerNumeroDigitado(patch.discountValue ?? form.discountValue) ?? 0,
+      lerNumeroDigitado(patch.surchargeValue ?? form.surchargeValue) ?? 0
     );
     const count = Number(patch.installmentCount ?? form.installmentCount) || 0;
     if (count < 1) return {};
@@ -4210,7 +4201,7 @@ function TransactionFormCard({
           {form.items.length > 0 && (
             <div className="space-y-3">
               {form.items.map((item) => {
-                const quantity = parseFilterAmount(item.quantity) ?? 1;
+                const quantity = lerNumeroDigitado(item.quantity) ?? 1;
                 const linkedProduct = item.productId
                   ? stockProducts.find((product) => product.id === item.productId)
                   : undefined;
@@ -4270,10 +4261,10 @@ function TransactionFormCard({
                               // Só sugere o custo se o campo ainda está vazio.
                               // O catálogo guarda "89"; o campo quer "89,00".
                               ...(!item.unitAmount.trim() &&
-                              parseFilterAmount(product.totalCost) !== null
+                              lerNumeroDigitado(product.totalCost) !== null
                                 ? {
                                     unitAmount: formatMoneyInput(
-                                      parseFilterAmount(product.totalCost)!
+                                      lerNumeroDigitado(product.totalCost)!
                                     ),
                                   }
                                 : {}),
@@ -4789,6 +4780,9 @@ export function FinancePage() {
   const financeLoadQueuedRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** Separado de `error`, que toda recarga da página apaga: este só sai quando
+   *  a pessoa fecha, porque diz que falta produto no estoque. */
+  const [avisoDoEstoque, setAvisoDoEstoque] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<FinanceDeleteConfirm>(null);
   const [deletingFinanceItem, setDeletingFinanceItem] = useState(false);
   const [revenueForm, setRevenueForm] = useState<TransactionForm>(initialRevenueForm);
@@ -6071,7 +6065,7 @@ export function FinancePage() {
           ? form.installments
           : buildInstallments(amount, count, form.installmentPeriod, firstDue);
 
-      const parcelAmounts = drafts.map((row) => parseFilterAmount(row.amount) ?? 0);
+      const parcelAmounts = drafts.map((row) => lerNumeroDigitado(row.amount) ?? 0);
       if (parcelAmounts.some((value) => value <= 0)) {
         setSaving(false);
         setFormError("Cada parcela precisa de um valor maior que zero.");
@@ -6127,7 +6121,15 @@ export function FinancePage() {
       const first = (insertedRows ?? []).find(
         (row) => row.installment_number === 1
       );
-      if (first) await runStockEntry(String(first.id), form.items, form.date, supplierId);
+      if (first) {
+        await runStockEntry(
+          String(first.id),
+          form.items,
+          form.date,
+          supplierId,
+          "a primeira parcela"
+        );
+      }
 
       void loadFinanceData();
       closeManualForm(type);
@@ -7139,152 +7141,55 @@ export function FinancePage() {
   }
 
   /**
-   * Grava na própria nota quais itens já entraram no estoque. É o que impede
-   * somar a mesma compra de novo se alguém apertar o botão outra vez.
-   */
-  /**
-   * Leva as linhas da nota para o estoque ao salvar a despesa.
-   *
-   * Era um segundo passo, num diálogo à parte, e com ele dois lugares faziam
-   * a mesma coisa: o dropdown dizia o que o item era, e o diálogo dizia de
-   * novo. Agora o dropdown é o único lugar onde se decide — linha ligada a um
-   * produto entra no estoque sozinha, com a quantidade e o preço que a nota
-   * tiver na hora de salvar. Por isso roda depois de salvar, e não no clique
-   * da categoria: ali o valor e o ml ainda nem foram digitados.
-   *
-   * Produto novo também só é cadastrado aqui. Criado no clique, ele ficava no
-   * estoque zerado quando a despesa era cancelada ou o nome, corrigido.
-   *
-   * Devolve as linhas já marcadas mesmo quando para no meio: o que entrou
-   * precisa ficar registrado, senão salvar de novo daria entrada outra vez.
-   */
-  async function applyItemsToStock(
-    transactionId: string,
-    items: TransactionItem[],
-    purchaseDate: string,
-    supplierId: string | null
-  ): Promise<{ items: TransactionItem[]; changed: boolean; failure: string | null }> {
-    const done = new Map<string, TransactionItem>();
-    let failure: string | null = null;
-    const isPending = (item: TransactionItem) =>
-      !item.stockApplied &&
-      (item.productId || (item.novoTipo && item.description.trim()));
-
-    if (workshopId && items.some(isPending)) {
-      try {
-        // Saldo do banco, não da tela: a lista do lançamento não acompanha
-        // baixa nem conferência feitas em Produtos com a despesa aberta.
-        const stock: Pick<
-          StockItem,
-          "id" | "name" | "onHand" | "packageVolumeMl"
-        >[] = await loadStockItems(supabase, workshopId);
-
-        for (const item of items.filter(isPending)) {
-          const quantity = parseFilterAmount(item.quantity) ?? 1;
-          if (quantity <= 0) continue;
-
-          let product = item.productId
-            ? stock.find((row) => row.id === item.productId)
-            : // Já cadastrado por outra linha da mesma nota, ou por fora.
-              produtoDeMesmoNome(item.description, stock);
-          if (!product && item.novoTipo) {
-            const created = productFromInvoiceLine({
-              name: item.description,
-              quantity: 1,
-              volumeMl: parseFilterAmount(item.volumeMl) ?? 0,
-              unitAmount: parseFilterAmount(item.unitAmount) ?? 0,
-              kind: item.novoTipo,
-              purchaseDate,
-              supplierId: supplierId ?? undefined,
-            });
-            await saveSupabaseProduct(supabase, workshopId, created);
-            product = {
-              id: created.id,
-              name: created.name,
-              onHand: 0,
-              packageVolumeMl: created.packageVolumeMl ?? null,
-            };
-            stock.push(product);
-          }
-          if (!product) continue;
-
-          // O saldo novo fica na lista: a nota pode trazer o mesmo produto em
-          // duas linhas, e a segunda soma sobre a primeira.
-          product.onHand = await recordMovement(
-            supabase,
-            workshopId,
-            product.onHand,
-            {
-              productId: product.id,
-              kind: "entrada",
-              quantity,
-              occurredOn: purchaseDate,
-              unitCost: parseFilterAmount(item.unitAmount) || null,
-              packageVolumeMl: parseFilterAmount(item.volumeMl) || null,
-              transactionId,
-              notes: "Compra lançada na despesa",
-            },
-            product.packageVolumeMl
-          );
-          done.set(item.uiKey, {
-            ...item,
-            productId: product.id,
-            novoTipo: undefined,
-            stockApplied: true,
-          });
-        }
-      } catch (err) {
-        failure = err instanceof Error ? err.message : "erro desconhecido";
-      }
-    }
-
-    return {
-      items: items.map((item) => done.get(item.uiKey) ?? item),
-      changed: done.size > 0,
-      failure,
-    };
-  }
-
-  /**
    * A entrada no estoque acontece depois que o lançamento já existe, porque o
    * movimento aponta de volta para ele. Falhar aqui não desfaz a despesa: ela
-   * está salva, e o aviso diz o que ficou pendente.
+   * está salva, e o aviso diz o que ficou de fora.
+   *
+   * O dropdown da linha é o único lugar onde se decide o que ela é. Por isso
+   * roda ao salvar, e não no clique da categoria: ali o valor e o ml ainda nem
+   * foram digitados.
    */
   async function runStockEntry(
     transactionId: string,
     items: TransactionItem[],
     purchaseDate: string,
-    supplierId: string | null
+    supplierId: string | null,
+    /** Onde os itens moram: é ali que salvar de novo completa a entrada. */
+    ondeSalvar = "a despesa"
   ) {
-    const result = await applyItemsToStock(
+    if (!workshopId) return;
+    const entrada = await porNotaNoEstoque(supabase, workshopId, {
       transactionId,
-      items,
-      purchaseDate,
-      supplierId
-    );
-    let failure = result.failure;
+      linhas: items,
+      dia: purchaseDate,
+      supplierId,
+    });
+    let falha =
+      entrada.falha &&
+      `${entrada.falha} Abra ${ondeSalvar} e salve de novo para tentar outra vez.`;
 
-    if (result.changed) {
+    if (entrada.mudou) {
+      // Gravar na própria nota o que já entrou é o que impede somar a mesma
+      // compra de novo quando a despesa for editada.
       const { error: itemsError } = await supabase
         .from("financial_transactions")
-        .update({ items: transactionItemsToRow(result.items) })
+        .update({ items: transactionItemsToRow(entrada.linhas) })
         .eq("id", transactionId)
         .eq("workshop_id", workshopId);
-      failure = failure ?? itemsError?.message ?? null;
-      // Produto novo e saldo mudaram: a próxima despesa precisa enxergá-los.
-      if (workshopId) {
-        const { data } = await supabase
-          .from("products")
-          .select(STOCK_PRODUCT_COLUMNS)
-          .eq("workshop_id", workshopId)
-          .order("name");
-        if (data) setStockProducts(data.map(stockProductFromRow));
+      if (itemsError) {
+        // Não mandar salvar de novo: daria entrada outra vez no que já entrou.
+        falha = `Não consegui marcar na despesa o que já entrou no estoque (${itemsError.message}). Confira as quantidades em Produtos antes de salvar esta despesa outra vez.`;
       }
+      // Produto novo e saldo mudaram: a próxima despesa precisa enxergá-los.
+      const { data } = await supabase
+        .from("products")
+        .select(STOCK_PRODUCT_COLUMNS)
+        .eq("workshop_id", workshopId)
+        .order("name");
+      if (data) setStockProducts(data.map(stockProductFromRow));
     }
 
-    if (failure) {
-      setError(`Despesa salva, mas faltou produto entrar no estoque: ${failure}`);
-    }
+    setAvisoDoEstoque(falha ? `A despesa foi salva. ${falha}` : null);
   }
 
   /**
@@ -7440,6 +7345,24 @@ export function FinancePage() {
       {error && (
         <div className="rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger">
           {error}
+        </div>
+      )}
+
+      {avisoDoEstoque && (
+        <div
+          // Quem salvou estava no formulário, mais abaixo, que acabou de fechar.
+          ref={trazerParaATela}
+          role="alert"
+          className="flex scroll-mt-24 flex-wrap items-start justify-between gap-x-4 gap-y-2 rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger"
+        >
+          <p className="min-w-0 flex-1 basis-64">{avisoDoEstoque}</p>
+          <button
+            type="button"
+            onClick={() => setAvisoDoEstoque(null)}
+            className="-mx-2 -my-1 min-h-11 shrink-0 rounded-lg px-2 font-medium underline-offset-2 hover:underline sm:min-h-8"
+          >
+            Fechar
+          </button>
         </div>
       )}
 

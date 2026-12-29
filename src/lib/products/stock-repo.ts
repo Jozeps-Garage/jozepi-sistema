@@ -202,17 +202,21 @@ export async function recordMovement(
 ): Promise<number> {
   const balance = balanceAfterMovement(currentOnHand, input.kind, input.quantity);
 
-  const { error: movementError } = await supabase.from("stock_movements").insert({
-    workshop_id: workshopId,
-    product_id: input.productId,
-    kind: input.kind,
-    quantity: input.quantity,
-    balance_after: balance,
-    occurred_on: input.occurredOn,
-    notes: input.notes?.trim() || null,
-    transaction_id: input.transactionId ?? null,
-    unit_cost: input.unitCost ?? null,
-  });
+  const { data: movimento, error: movementError } = await supabase
+    .from("stock_movements")
+    .insert({
+      workshop_id: workshopId,
+      product_id: input.productId,
+      kind: input.kind,
+      quantity: input.quantity,
+      balance_after: balance,
+      occurred_on: input.occurredOn,
+      notes: input.notes?.trim() || null,
+      transaction_id: input.transactionId ?? null,
+      unit_cost: input.unitCost ?? null,
+    })
+    .select("id")
+    .single();
 
   if (movementError) throw new Error(movementError.message);
 
@@ -236,7 +240,7 @@ export async function recordMovement(
       ? { package_volume_ml: input.packageVolumeMl }
       : {};
 
-  const { error: productError } = await supabase
+  const { data: produto, error: productError } = await supabase
     .from("products")
     .update({
       on_hand: balance,
@@ -245,9 +249,21 @@ export async function recordMovement(
       updated_at: new Date().toISOString(),
     })
     .eq("id", input.productId)
-    .eq("workshop_id", workshopId);
+    .eq("workshop_id", workshopId)
+    .select("id");
 
-  if (productError) throw new Error(productError.message);
+  try {
+    assertMutationRows(produto, productError, "atualizar o estoque");
+  } catch (erro) {
+    // Sem o saldo, o movimento também não vale: ficando, quem tentasse de novo
+    // registraria a mesma compra duas vezes.
+    await supabase
+      .from("stock_movements")
+      .delete()
+      .eq("id", (movimento as { id: string }).id)
+      .eq("workshop_id", workshopId);
+    throw erro;
+  }
   return balance;
 }
 

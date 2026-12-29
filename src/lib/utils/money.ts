@@ -18,6 +18,17 @@ export function parseCurrencyInput(
   return amount;
 }
 
+/**
+ * A mesma leitura de `parseCurrencyInput` ("1.000" é mil, não um), mas campo
+ * vazio ou rabisco devolve null em vez de estourar.
+ */
+export function lerNumeroDigitado(value: string) {
+  const cleaned = value.trim().replace(/[^\d,.-]/g, "");
+  if (!cleaned) return null;
+  const parsed = Number(cleaned.replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 /** Aceita valor negativo (desconto) no formato BR, com sinal no início. */
 export function parseSignedCurrencyInput(value: string): number {
   const trimmed = value.trim();
