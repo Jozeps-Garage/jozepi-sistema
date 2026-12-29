@@ -6,6 +6,9 @@ import {
   type StockKind,
   type StockMovement,
 } from "@/lib/products/stock";
+import type { Atendimento } from "@/lib/products/historico";
+import { assertMutationRows } from "@/lib/supabase/mutations";
+import { diaLocal } from "@/lib/utils/format";
 import { formatMoneyInput } from "@/lib/utils/money";
 
 const STOCK_SELECT =
@@ -101,79 +104,72 @@ export function movementFromRow(row: Record<string, unknown>): StockMovement {
   };
 }
 
-export async function loadMovements(
-  supabase: SupabaseClient,
-  workshopId: string,
-  productId: string
-): Promise<StockMovement[]> {
-  const { data, error } = await supabase
-    .from("stock_movements")
-    .select(MOVEMENT_SELECT)
-    .eq("workshop_id", workshopId)
-    .eq("product_id", productId)
-    // Crescente: os ciclos são montados na ordem em que aconteceram.
-    .order("occurred_on", { ascending: true })
-    .order("created_at", { ascending: true });
+/** O Supabase devolve no máximo mil linhas por vez, sem avisar que cortou. */
+const LINHAS_POR_VEZ = 1000;
 
-  if (error) throw new Error(error.message);
-  return ((data as Record<string, unknown>[] | null) ?? []).map(movementFromRow);
+async function lerTudo(
+  pagina: (
+    de: number,
+    ate: number
+  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+) {
+  const linhas: Record<string, unknown>[] = [];
+  for (let de = 0; ; de += LINHAS_POR_VEZ) {
+    const { data, error } = await pagina(de, de + LINHAS_POR_VEZ - 1);
+    if (error) throw new Error(error.message);
+    const lote = (data as Record<string, unknown>[] | null) ?? [];
+    linhas.push(...lote);
+    if (lote.length < LINHAS_POR_VEZ) return linhas;
+  }
 }
 
-/** Movimento com nome, categoria e custo do produto, para o histórico. */
-export interface MovementWithProduct extends StockMovement {
-  productName: string;
-  productKind: StockKind;
-  /** Custo que está no cadastro hoje. Serve de aproximação, não de fato. */
-  productUnitCost: number;
-}
-
-export async function loadAllMovements(
+/** Todos os movimentos, separados por produto. */
+export async function loadMovementsByProduct(
   supabase: SupabaseClient,
   workshopId: string
-): Promise<MovementWithProduct[]> {
-  const { data, error } = await supabase
-    .from("stock_movements")
-    .select(`${MOVEMENT_SELECT}, products(name, kind, total_cost)`)
-    .eq("workshop_id", workshopId)
-    .order("occurred_on", { ascending: false })
-    .order("created_at", { ascending: false });
+): Promise<Map<string, StockMovement[]>> {
+  const linhas = await lerTudo((de, ate) =>
+    supabase
+      .from("stock_movements")
+      .select(MOVEMENT_SELECT)
+      .eq("workshop_id", workshopId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(de, ate)
+  );
 
-  if (error) throw new Error(error.message);
-
-  return ((data as Record<string, unknown>[] | null) ?? []).map((row) => {
-    const joined = row.products;
-    const product = (Array.isArray(joined) ? joined[0] : joined) as
-      | { name?: string; kind?: string; total_cost?: unknown }
-      | null
-      | undefined;
-    return {
-      ...movementFromRow(row),
-      productName: product?.name ?? "Produto removido",
-      productKind: kindFromRow({ kind: product?.kind }),
-      productUnitCost: moneyFromText(product?.total_cost),
-    };
-  });
+  const porProduto = new Map<string, StockMovement[]>();
+  for (const movimento of linhas.map(movementFromRow)) {
+    const lista = porProduto.get(movimento.productId);
+    if (lista) lista.push(movimento);
+    else porProduto.set(movimento.productId, [movimento]);
+  }
+  return porProduto;
 }
 
-/**
- * Apaga o registro de um movimento, e só isso.
- *
- * O saldo fica onde está de propósito: devolver a quantidade seria adivinhar
- * o que aconteceu depois — uma conferência posterior já mandou no saldo, e
- * corrigir estoque é trabalho de "Conferir estoque", não de apagar história.
- */
-export async function deleteMovement(
+/** Os carros já entregues, para dividir o preço de um produto por eles. */
+export async function loadAtendimentos(
   supabase: SupabaseClient,
-  workshopId: string,
-  movementId: string
-) {
-  const { error } = await supabase
-    .from("stock_movements")
-    .delete()
-    .eq("id", movementId)
-    .eq("workshop_id", workshopId);
+  workshopId: string
+): Promise<Atendimento[]> {
+  const linhas = await lerTudo((de, ate) =>
+    supabase
+      .from("service_orders")
+      .select("id, vehicle_id, scheduled_date, service_order_items(service_id)")
+      .eq("workshop_id", workshopId)
+      .eq("status", "finalizada")
+      .not("scheduled_date", "is", null)
+      .order("id", { ascending: true })
+      .range(de, ate)
+  );
 
-  if (error) throw new Error(error.message);
+  return linhas.map((linha) => ({
+    id: String(linha.id),
+    veiculoId: text(linha.vehicle_id) || null,
+    dia: text(linha.scheduled_date).slice(0, 10),
+    servicos: ((linha.service_order_items as { service_id: string }[] | null) ?? [])
+      .map((item) => item.service_id),
+  }));
 }
 
 export interface MovementInput {
@@ -253,4 +249,171 @@ export async function recordMovement(
 
   if (productError) throw new Error(productError.message);
   return balance;
+}
+
+/** O saldo de agora no banco: a tela pode estar aberta desde ontem. */
+async function saldoAtual(
+  supabase: SupabaseClient,
+  workshopId: string,
+  productId: string
+) {
+  const { data, error } = await supabase
+    .from("products")
+    .select("on_hand")
+    .eq("id", productId)
+    .eq("workshop_id", workshopId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("Este produto não existe mais. Recarregue a página.");
+  return numberOrNull((data as { on_hand: unknown }).on_hand) ?? 0;
+}
+
+/**
+ * `quantidadeNaTela` cobre o patrimônio antigo, que nunca teve contagem: no
+ * banco ele está em zero, e na tela é uma peça.
+ */
+type ProdutoComSaldo = { id: string; kind: StockKind; quantidadeNaTela: number };
+
+async function saldoDoProduto(
+  supabase: SupabaseClient,
+  workshopId: string,
+  produto: ProdutoComSaldo
+) {
+  const saldo = await saldoAtual(supabase, workshopId, produto.id);
+  return saldo === 0 && produto.kind === "patrimonio"
+    ? produto.quantidadeNaTela
+    : saldo;
+}
+
+export async function darEntrada(
+  supabase: SupabaseClient,
+  workshopId: string,
+  produto: ProdutoComSaldo,
+  entrada: { quantidade: number; preco: number; dia: string }
+) {
+  await recordMovement(
+    supabase,
+    workshopId,
+    await saldoDoProduto(supabase, workshopId, produto),
+    {
+      productId: produto.id,
+      kind: "entrada",
+      quantity: entrada.quantidade,
+      occurredOn: entrada.dia,
+      unitCost: entrada.preco || null,
+    }
+  );
+}
+
+export async function darBaixa(
+  supabase: SupabaseClient,
+  workshopId: string,
+  produto: ProdutoComSaldo,
+  baixa: { quantidade: number; dia: string; motivo: string }
+) {
+  const saldo = await saldoDoProduto(supabase, workshopId, produto);
+  if (baixa.quantidade > saldo) {
+    throw new Error(
+      saldo === 0
+        ? "Este produto já saiu do estoque. Recarregue a página."
+        : `Só ${saldo === 1 ? "resta 1" : `restam ${saldo}`} no estoque.`
+    );
+  }
+  await recordMovement(supabase, workshopId, saldo, {
+    productId: produto.id,
+    kind: "baixa",
+    quantity: baixa.quantidade,
+    occurredOn: baixa.dia,
+    notes: baixa.motivo,
+  });
+}
+
+/** Grava a contagem certa quando a quantidade foi corrigida no cadastro. */
+export async function corrigirQuantidade(
+  supabase: SupabaseClient,
+  workshopId: string,
+  productId: string,
+  quantidade: number
+) {
+  await recordMovement(supabase, workshopId, 0, {
+    productId,
+    kind: "revisao",
+    quantity: quantidade,
+    occurredOn: diaLocal(),
+    notes: "Quantidade corrigida no cadastro",
+  });
+}
+
+/**
+ * Troca o dia ou o preço da última compra.
+ *
+ * Movimento não se edita no banco: grava o certo e apaga o errado, nessa
+ * ordem, para uma falha no meio não perder a compra. O registro novo herda o
+ * lugar do antigo na fila, senão o saldo se contaria fora de ordem.
+ */
+export async function corrigirEntrada(
+  supabase: SupabaseClient,
+  workshopId: string,
+  produto: { id: string; quantidade: number; createdAt: string | null },
+  anterior: StockMovement | null,
+  entrada: { preco: number; dia: string }
+) {
+  const { error } = await supabase.from("stock_movements").insert({
+    workshop_id: workshopId,
+    product_id: produto.id,
+    kind: "entrada",
+    quantity: anterior?.quantity ?? produto.quantidade,
+    balance_after: anterior?.balanceAfter ?? produto.quantidade,
+    occurred_on: entrada.dia,
+    unit_cost: entrada.preco || null,
+    notes: anterior?.notes ?? null,
+    transaction_id: anterior?.transactionId ?? null,
+    ...((anterior?.createdAt ?? produto.createdAt)
+      ? { created_at: anterior?.createdAt ?? produto.createdAt }
+      : {}),
+  });
+  if (error) throw new Error(error.message);
+  if (anterior) await apagarMovimento(supabase, workshopId, anterior.id);
+}
+
+async function apagarMovimento(
+  supabase: SupabaseClient,
+  workshopId: string,
+  movementId: string
+) {
+  const { data, error } = await supabase
+    .from("stock_movements")
+    .delete()
+    .eq("id", movementId)
+    .eq("workshop_id", workshopId)
+    .select("id");
+  assertMutationRows(data, error, "apagar o registro");
+}
+
+/**
+ * Desfaz uma baixa: o registro some e o que saiu volta para o estoque.
+ *
+ * `devolver` é falso quando a quantidade foi contada depois desta baixa: a
+ * contagem já diz quanto há, e somar de novo inventaria uma unidade.
+ */
+export async function desfazerBaixa(
+  supabase: SupabaseClient,
+  workshopId: string,
+  baixa: StockMovement,
+  devolver: boolean
+) {
+  const saldo = await saldoAtual(supabase, workshopId, baixa.productId);
+  await apagarMovimento(supabase, workshopId, baixa.id);
+  if (!devolver) return;
+
+  const { data, error } = await supabase
+    .from("products")
+    .update({
+      on_hand: saldo + baixa.quantity,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", baixa.productId)
+    .eq("workshop_id", workshopId)
+    .select("id");
+  assertMutationRows(data, error, "devolver o produto ao estoque");
 }

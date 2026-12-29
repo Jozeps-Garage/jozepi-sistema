@@ -58,32 +58,6 @@ export interface ProductItem {
   acquiredOn?: string | null;
 }
 
-export interface ProductForm {
-  name: string;
-  type: ProductType;
-  volumeMl: string;
-  usagePerWashMl: string;
-  quantity: string;
-  durabilityWashes: string;
-  totalCost: string;
-  photoUrl: string;
-  supplierId: string;
-  depreciationMode: DepreciationMode;
-  acquiredAt: string;
-  // Modelo por embalagem (047).
-  kind: StockKind;
-  /** Quantas embalagens/unidades há hoje. */
-  onHand: string;
-  /** Abaixo disso o painel avisa. Vazio: não avisa. */
-  minOnHand: string;
-  /** Como você chama a embalagem: galão, frasco, pano. */
-  unitLabel: string;
-  /** Tamanho de UMA embalagem, em ml. Só líquido. */
-  packageVolumeMl: string;
-  /** Quanto o equipamento vale hoje. Só patrimônio. */
-  resaleValue: string;
-}
-
 export interface ServiceProductUsage {
   id: string;
   /**
@@ -104,26 +78,6 @@ export const PRODUCT_TYPES_STORAGE_KEY = "auto-estetica-product-types";
 export const SERVICE_PRODUCT_USAGE_STORAGE_KEY =
   "auto-estetica-service-product-usages";
 export const STOCK_DISCOUNTS_STORAGE_KEY = "auto-estetica-stock-discounts";
-
-export const emptyProductForm: ProductForm = {
-  name: "",
-  type: "liquid",
-  volumeMl: "",
-  usagePerWashMl: "",
-  quantity: "",
-  durabilityWashes: "",
-  totalCost: "",
-  photoUrl: "",
-  supplierId: "",
-  depreciationMode: "none",
-  acquiredAt: "",
-  kind: "liquido",
-  onHand: "1",
-  minOnHand: "",
-  unitLabel: "frasco",
-  packageVolumeMl: "",
-  resaleValue: "",
-};
 
 export const productTypeOptions: ProductTypeOption[] = [
   { value: "liquid", label: "Produto líquido" },
@@ -194,17 +148,6 @@ export function getUtensilAcquiredAt(product: ProductItem) {
   const match = raw.match(/^time:(\d{4}-\d{2}-\d{2})$/);
   if (match?.[1]) return match[1];
   return product.createdAt?.slice(0, 10) ?? "";
-}
-
-export function encodeUtensilDepreciation(
-  mode: DepreciationMode,
-  acquiredAt = ""
-) {
-  if (mode === "usage") return "usage";
-  if (mode === "time") {
-    return acquiredAt ? `time:${acquiredAt}` : "time";
-  }
-  return "";
 }
 
 export function monthsElapsed(acquiredAt: string, now = new Date()) {

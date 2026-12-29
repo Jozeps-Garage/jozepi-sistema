@@ -49,6 +49,14 @@ export function parseDateValue(date: string | Date): Date {
   return new Date(DATE_ONLY.test(date) ? `${date}T00:00:00` : date);
 }
 
+/** O dia no relógio de quem usa, "2026-12-29". `toISOString` dá o dia em UTC,
+ *  que no Brasil já é amanhã depois das 21h. */
+export function diaLocal(date: Date = new Date()): string {
+  const mes = String(date.getMonth() + 1).padStart(2, "0");
+  const dia = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${mes}-${dia}`;
+}
+
 export function formatDate(date: string | Date): string {
   return new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
