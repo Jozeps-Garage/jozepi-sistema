@@ -5,7 +5,6 @@ export const BUSINESS_START_TIME = "07:00";
 export const BUSINESS_END_TIME = "19:00";
 export const SLOT_INTERVAL_MINUTES = 30;
 export const DEFAULT_AGENDA_CAPACITY = 1;
-export const AGENDA_CAPACITY_STORAGE_KEY = "auto-estetica-agenda-capacity";
 export const AGENDA_ICON_WEIGHT = "light" as const;
 
 export const weekdays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];

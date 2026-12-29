@@ -2,11 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { GearSix, SignOut } from "@phosphor-icons/react";
 import { UserRound } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { forgetOwnWorkshop } from "@/lib/supabase/current-profile";
+import { useSair } from "@/lib/supabase/use-sair";
 import { Button } from "@/components/ui/button";
 import { sidebarLabelClass } from "@/components/layout/sidebar";
 
@@ -21,24 +20,14 @@ interface UserMenuProps {
 }
 
 export function UserMenu({ expanded, email, fullName, avatarUrl }: UserMenuProps) {
-  const router = useRouter();
+  const sair = useSair();
   const pathname = usePathname();
   const isSettingsActive = pathname.startsWith("/configuracoes");
-
-  async function handleLogout() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    // A oficina fica guardada na aba enquanto ela viver; sem isto, quem
-    // entrasse em seguida herdaria a oficina de quem saiu.
-    forgetOwnWorkshop();
-    router.push("/login");
-    router.refresh();
-  }
 
   return (
     <div className="p-3">
       <Link
-        href="/perfil"
+        href="/configuracoes?parte=perfil"
         className="mb-3 flex h-11 items-center rounded-lg px-0 text-white/70 transition-colors duration-300 hover:bg-sidebar-hover hover:text-white"
         title="Meu perfil"
       >
@@ -88,7 +77,7 @@ export function UserMenu({ expanded, email, fullName, avatarUrl }: UserMenuProps
       </Link>
       <Button
         variant="ghost"
-        onClick={handleLogout}
+        onClick={() => void sair()}
         className="h-11 w-full justify-start gap-0 px-0 text-white/70 transition-colors duration-300 hover:bg-sidebar-hover hover:text-white"
         title="Sair"
       >

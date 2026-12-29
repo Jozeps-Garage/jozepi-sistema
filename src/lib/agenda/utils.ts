@@ -9,7 +9,6 @@ import type {
 import {
   DEFAULT_AGENDA_CAPACITY,
   AGENDA_STORAGE_KEY,
-  AGENDA_CAPACITY_STORAGE_KEY,
   BUSINESS_START_TIME,
   BUSINESS_END_TIME,
 } from "./constants";
@@ -331,26 +330,6 @@ export function normalizeAgendaCapacity(value: number | string | null | undefine
   return Number.isFinite(capacity) && capacity > 0
     ? Math.floor(capacity)
     : DEFAULT_AGENDA_CAPACITY;
-}
-
-export function getLocalAgendaCapacityKey(workshopId: string) {
-  return `${AGENDA_CAPACITY_STORAGE_KEY}-${workshopId}`;
-}
-
-export function readLocalAgendaCapacityForImport(workshopId: string) {
-  if (typeof window === "undefined") return null;
-
-  try {
-    const stored = window.localStorage.getItem(getLocalAgendaCapacityKey(workshopId));
-    return stored ? normalizeAgendaCapacity(stored) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function clearLocalAgendaCapacity(workshopId: string) {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem(getLocalAgendaCapacityKey(workshopId));
 }
 
 export function readLocalAppointments() {

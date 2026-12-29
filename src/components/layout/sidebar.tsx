@@ -9,6 +9,7 @@ import {
   CurrencyDollar,
   Package,
   DotsThreeOutline,
+  GearSix,
   SquaresFour,
   UsersThree,
   Wrench,
@@ -51,11 +52,15 @@ function SidebarNavIcon({
   );
 }
 
-const navigation: {
+interface NavItem {
   name: string;
   href: string;
   icon: Icon;
-}[] = [
+  /** Para o botão da barra de baixo, quando o nome inteiro não cabe nele. */
+  curto?: string;
+}
+
+const navigation: NavItem[] = [
   { name: "Início", href: "/", icon: SquaresFour },
   { name: "Agenda", href: "/agenda", icon: CalendarBlank },
   { name: "Orçamentos", href: "/orcamentos", icon: ClipboardText },
@@ -77,6 +82,17 @@ const navigation: {
  * lista com nome e ícone.
  */
 const MOBILE_PRIMARY_HREFS = ["/", "/agenda", "/clientes", "/financeiro"];
+
+/**
+ * No computador, a engrenagem fica no rodapé do menu. No celular esse rodapé
+ * não existe, e não havia por onde chegar às Configurações nem sair da conta.
+ */
+const MOBILE_SETTINGS: NavItem = {
+  name: "Configurações",
+  href: "/configuracoes",
+  icon: GearSix,
+  curto: "Config.",
+};
 
 interface SidebarProps {
   expanded: boolean;
@@ -109,9 +125,10 @@ export function Sidebar({
   const primaryNavigation = navigation.filter((item) =>
     MOBILE_PRIMARY_HREFS.includes(item.href)
   );
-  const secondaryNavigation = navigation.filter(
-    (item) => !MOBILE_PRIMARY_HREFS.includes(item.href)
-  );
+  const secondaryNavigation = [
+    ...navigation.filter((item) => !MOBILE_PRIMARY_HREFS.includes(item.href)),
+    MOBILE_SETTINGS,
+  ];
   const secondaryActive = secondaryNavigation.find((item) =>
     isCurrent(item.href)
   );
@@ -245,7 +262,7 @@ export function Sidebar({
             {/* Estando numa página de dentro, o botão mostra o nome dela: sem
                 isso não há como saber onde se está pelo rodapé. */}
             <span className="mt-1 w-full truncate text-center">
-              {secondaryActive?.name ?? "Mais"}
+              {secondaryActive?.curto ?? secondaryActive?.name ?? "Mais"}
             </span>
           </button>
         </div>
@@ -267,7 +284,7 @@ export function Sidebar({
                 href={item.href}
                 onClick={() => setMoreOpen(false)}
                 aria-current={isActive ? "page" : undefined}
-                className={`tap-press flex min-h-24 flex-col items-center justify-center gap-2 rounded-lg border p-4 text-sm font-semibold transition-colors ${
+                className={`tap-press flex min-h-24 flex-col items-center last:odd:col-span-2 justify-center gap-2 rounded-lg border p-4 text-sm font-semibold transition-colors ${
                   isActive
                     ? "border-premium bg-sidebar text-white"
                     : "border-border bg-card text-foreground hover:border-premium/40"

@@ -149,19 +149,6 @@ export async function updateAppointmentNotes(
     .select("id");
 }
 
-// ─── workshops ───────────────────────────────────────────────────────────────
-
-export async function updateWorkshopCapacity(
-  supabase: SupabaseClient,
-  workshopId: string,
-  capacity: number
-) {
-  return supabase
-    .from("workshops")
-    .update({ agenda_capacity: capacity })
-    .eq("id", workshopId);
-}
-
 // ─── financial_transactions ──────────────────────────────────────────────────
 
 export async function syncFinanceRevenue(

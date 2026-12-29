@@ -76,7 +76,6 @@ import {
   updateAppointmentStatus,
   updateAppointmentStatusBulk,
   updateAppointmentNotes as updateAppointmentNotesDb,
-  updateWorkshopCapacity,
   syncFinanceRevenue,
   deleteFinanceRevenue,
   applyStockDiscount,
@@ -126,9 +125,6 @@ import {
   isMissingAgendaMigrationError,
   isMissingAgendaCapacityError,
   normalizeAgendaCapacity,
-  getLocalAgendaCapacityKey,
-  readLocalAgendaCapacityForImport,
-  clearLocalAgendaCapacity,
   mapOrderToAppointment,
   buildCalendarDays,
   formatAppointmentCount,
@@ -893,26 +889,7 @@ export function AgendaCalendar() {
         setError(workshopError.message);
       }
     } else {
-      const localCapacity = readLocalAgendaCapacityForImport(profile.workshop_id);
-      if (localCapacity !== null && localCapacity !== normalizeAgendaCapacity(workshopData?.agenda_capacity)) {
-        const { error: capacityImportError } = await updateWorkshopCapacity(
-          supabase,
-          profile.workshop_id,
-          localCapacity
-        );
-
-        if (!capacityImportError) {
-          clearLocalAgendaCapacity(profile.workshop_id);
-          setAgendaCapacity(localCapacity);
-        } else {
-          setAgendaCapacity(normalizeAgendaCapacity(workshopData?.agenda_capacity));
-        }
-      } else {
-        if (localCapacity !== null) {
-          clearLocalAgendaCapacity(profile.workshop_id);
-        }
-        setAgendaCapacity(normalizeAgendaCapacity(workshopData?.agenda_capacity));
-      }
+      setAgendaCapacity(normalizeAgendaCapacity(workshopData?.agenda_capacity));
 
       const nextTimeZone = resolveTimeZone(
         workshopData && "timezone" in workshopData

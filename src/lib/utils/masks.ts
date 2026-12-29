@@ -35,3 +35,10 @@ export function maskPhone(value: string): string {
 
   return `(${areaCode}) ${rest.slice(0, middleLength)}-${rest.slice(middleLength)}`;
 }
+
+/** "555481234567", como o WhatsApp devolve, vira "(54) 8123-4567". */
+export function telefoneDoWhatsapp(numero: string): string {
+  const digits = numero.replace(/\D/g, "");
+  const brasileiro = digits.startsWith("55") && (digits.length === 12 || digits.length === 13);
+  return brasileiro ? maskPhone(digits.slice(2)) : `+${digits}`;
+}
