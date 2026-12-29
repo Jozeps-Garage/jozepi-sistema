@@ -3,26 +3,36 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowsDownUp,
   CalendarPlus,
-  Car,
-  MagnifyingGlass,
   PencilSimple,
   Plus,
-  Trash,
-  UsersThree,
   WhatsappLogo,
-  X,
 } from "@phosphor-icons/react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchOwnWorkshop } from "@/lib/supabase/current-profile";
 import { Header } from "@/components/layout/header";
 import { Button } from "@/components/ui/button";
+import { CampoDeBusca } from "@/components/ui/campo-de-busca";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { PlateIcon } from "@/components/ui/plate-icon";
 import { ClientFormModal } from "@/components/clients/client-form-modal";
-import { VehicleFormModal } from "@/components/clients/vehicle-form-modal";
+import {
+  FICHA_SAIDA_MS,
+  FichaDoCliente,
+} from "@/components/clients/ficha-do-cliente";
+import {
+  VEHICLE_MODAL_EXIT_MS,
+  VehicleFormModal,
+} from "@/components/clients/vehicle-form-modal";
+import { combinaComBusca, dataParaBusca } from "@/lib/utils/busca";
 import { formatDate, formatPhone, getWhatsAppUrl, normalizeOptionalPhone } from "@/lib/utils/format";
 import { onlyDocumentDigits } from "@/lib/utils/document";
+import {
+  ORDENS_DE_CLIENTES,
+  ordenarClientes,
+  proximaOrdem,
+  type OrdemDeClientes,
+} from "@/lib/clients/ordem";
 import { syncVehicles } from "@/lib/clients/sync-vehicles";
 import { vehicleLabel, vehicleName } from "@/lib/vehicles/format";
 import { deleteVehiclePhotoByUrl } from "@/lib/supabase/vehicle-photos";
@@ -35,173 +45,34 @@ import {
 
 const CLIENT_ICON_WEIGHT = "light" as const;
 
+/** Nome, telefone, carros, último serviço, cliente desde e as ações. */
+const COLUNAS =
+  "@4xl:grid-cols-[minmax(0,1.2fr)_8.25rem_minmax(0,1.4fr)_5.75rem_5.75rem_6.5rem]";
+const BOTAO_DA_LINHA =
+  "relative z-10 h-11 w-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background hover:text-foreground @4xl:h-8 @4xl:w-8";
+/** Cliente com cinco carros não pode deixar a linha cinco vezes mais alta. */
+const CARROS_NA_LINHA = 2;
 
-const VEHICLE_MODAL_EXIT_MS = 180;
-
-
-function ClientStatChip({
-  label,
-  value,
-  icon,
-}: {
-  label: string;
-  value: string;
-  icon: React.ReactNode;
-}) {
+/** O carro com a placa: é por ele que se reconhece o cliente na porta. */
+function CarrosDoCliente({ vehicles }: { vehicles: Vehicle[] }) {
+  if (vehicles.length === 0) {
+    return <p className="text-sm text-muted">Sem veículo</p>;
+  }
+  const aMais = vehicles.length - CARROS_NA_LINHA;
   return (
-    <div className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 shadow-card">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        {icon}
-      </span>
-      <div className="min-w-0">
-        <p className="text-[12px] font-semibold text-muted">
-          {label}
+    <>
+      {vehicles.slice(0, CARROS_NA_LINHA).map((vehicle, index) => (
+        <p key={vehicle.id} className="flex min-w-0 items-baseline gap-2 text-sm">
+          <span className="truncate text-foreground">{vehicleName(vehicle)}</span>
+          <span className="shrink-0 text-xs text-muted">
+            {vehicle.plate?.trim() || (
+              <span className="text-warning">sem placa</span>
+            )}
+            {aMais > 0 && index === CARROS_NA_LINHA - 1 && ` · mais ${aMais}`}
+          </span>
         </p>
-        <p className="text-sm font-bold leading-tight text-foreground">{value}</p>
-      </div>
-    </div>
-  );
-}
-
-function ClientVehiclesPanel({
-  client,
-  closing,
-  deletingVehicleId,
-  onAddVehicle,
-  onClose,
-  onDeleteVehicle,
-  onEditVehicle,
-}: {
-  client: Client;
-  closing: boolean;
-  deletingVehicleId: string | null;
-  onAddVehicle: (client: Client) => void;
-  onClose: () => void;
-  onDeleteVehicle: (client: Client, vehicle: Vehicle) => void;
-  onEditVehicle: (client: Client, vehicle: Vehicle) => void;
-}) {
-  const vehicles = client.vehicles ?? [];
-
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div
-        className={`vehicle-panel-overlay absolute inset-0 bg-foreground/40 backdrop-blur-sm ${
-          closing ? "vehicle-panel-overlay-exit" : "vehicle-panel-overlay-enter"
-        }`}
-        onClick={onClose}
-      />
-      <aside
-        className={`vehicle-panel-drawer relative z-10 flex h-full w-full max-w-xl flex-col overflow-hidden border-l border-border bg-card shadow-2xl ${
-          closing ? "vehicle-panel-drawer-exit" : "vehicle-panel-drawer-enter"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-5">
-          <div>
-            <p className="text-xs font-semibold text-muted">
-              Veículos cadastrados
-            </p>
-            <h2 className="mt-1 text-xl font-bold text-foreground">
-              {client.name}
-            </h2>
-            <p className="mt-1 text-sm text-muted">
-              {vehicles.length} veículo{vehicles.length !== 1 ? "s" : ""}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-2 text-muted transition-colors hover:bg-background hover:text-foreground"
-            aria-label="Fechar veículos"
-          >
-            <X size={20} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-          </button>
-        </div>
-
-        <div className="border-b border-border px-6 py-4">
-          <button
-            type="button"
-            onClick={() => onAddVehicle(client)}
-            className="flex w-full items-center justify-between rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-left transition-all hover:-translate-y-0.5 hover:border-success/60 hover:bg-success/15 hover:shadow-card-hover"
-          >
-            <span>
-              <span className="block text-sm font-semibold text-success">
-                Adicionar veículo
-              </span>
-              <span className="mt-0.5 block text-xs text-muted">
-                Cadastrar outro carro para este cliente
-              </span>
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-success text-white">
-              <Plus size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-            </span>
-          </button>
-        </div>
-
-        <div className="flex-1 space-y-4 overflow-y-auto p-6">
-          {vehicles.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border bg-background p-8 text-center">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-                <Car size={24} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-              </div>
-              <p className="text-sm font-semibold text-foreground">
-                Nenhum veículo cadastrado
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                Edite o cliente para adicionar carros.
-              </p>
-            </div>
-          ) : (
-            vehicles.map((vehicle) => {
-              return (
-                <article
-                  key={vehicle.id}
-                  className="rounded-lg border border-border bg-background p-4 shadow-card"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <p className="text-lg font-bold text-foreground">
-                        {vehicleName(vehicle)}
-                      </p>
-                      <p
-                        className={`mt-1 flex items-center gap-1.5 text-sm font-semibold ${
-                          vehicle.plate ? "text-primary" : "text-warning"
-                        }`}
-                      >
-                        <PlateIcon className="h-4 w-4 shrink-0" />
-                        {vehicle.plate || "Placa pendente"}
-                      </p>
-                    </div>
-                    <div className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                      {vehicle.year ?? "Ano não informado"}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onEditVehicle(client, vehicle)}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-xs font-semibold text-success transition-colors hover:bg-success hover:text-white"
-                    >
-                      <PencilSimple size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deletingVehicleId === vehicle.id}
-                      onClick={() => onDeleteVehicle(client, vehicle)}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-danger/10 px-3 py-2 text-xs font-semibold text-danger transition-colors hover:bg-danger hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Trash size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-                      {deletingVehicleId === vehicle.id ? "Excluindo..." : "Excluir"}
-                    </button>
-                  </div>
-                </article>
-              );
-            })
-          )}
-        </div>
-      </aside>
-    </div>
+      ))}
+    </>
   );
 }
 
@@ -213,11 +84,12 @@ export function ClientsPage() {
   const [workshopId, setWorkshopId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [ordem, setOrdem] = useState<OrdemDeClientes>("nome");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
-  const [startWithNewVehicle, setStartWithNewVehicle] = useState(false);
-  const [vehiclesClient, setVehiclesClient] = useState<Client | null>(null);
-  const [vehiclesPanelClosing, setVehiclesPanelClosing] = useState(false);
+  // Só o id: a ficha lê o cliente da lista e mostra na hora o que foi salvo.
+  const [fichaId, setFichaId] = useState<string | null>(null);
+  const [fichaFechando, setFichaFechando] = useState(false);
   const [vehicleModalClient, setVehicleModalClient] = useState<Client | null>(
     null
   );
@@ -293,52 +165,61 @@ export function ClientsPage() {
     0
   );
 
-  const filteredClients = clients.filter((client) => {
-    const term = search.toLowerCase();
-    const vehicleMatch = client.vehicles?.some(
-      (v) =>
-        (v.plate ?? "").toLowerCase().includes(term) ||
-        v.brand.toLowerCase().includes(term) ||
-        v.model.toLowerCase().includes(term)
-    );
-    return (
-      client.name.toLowerCase().includes(term) ||
-      client.phone.includes(term) ||
-      vehicleMatch
+  const achados = clients.filter((client) => {
+    const vehicles = client.vehicles ?? [];
+    const ultimo = lastServiceByClient.get(client.id);
+    return combinaComBusca(
+      [
+        client.name,
+        // Com e sem a pontuação: tanto faz como o número foi digitado.
+        client.phone && formatPhone(client.phone),
+        client.phone?.replace(/\D/g, ""),
+        client.document,
+        client.email,
+        client.notes,
+        // O aviso do sino manda para cá quem tem carro sem placa: escrever
+        // "sem placa" é o jeito de achar esses clientes.
+        ...vehicles.map(
+          (vehicle) =>
+            `${vehicleName(vehicle)} ${vehicle.plate?.trim() || "sem placa"}`
+        ),
+        ultimo ? dataParaBusca(ultimo) : "nunca atendido",
+        client.pre_cadastro ? "cadastro incompleto" : null,
+      ],
+      search
     );
   });
+  const filteredClients = ordenarClientes(achados, ordem, lastServiceByClient);
+  const nomeDaOrdem = ORDENS_DE_CLIENTES.find((item) => item.id === ordem)?.nome;
+  const clienteDaFicha = clients.find((client) => client.id === fichaId) ?? null;
 
   function openCreateModal() {
     setEditingClient(null);
-    setStartWithNewVehicle(false);
     setModalOpen(true);
   }
 
   function openEditModal(client: Client) {
-    setVehiclesClient(null);
     setEditingClient(client);
-    setStartWithNewVehicle(false);
     setModalOpen(true);
   }
 
   function closeModal() {
     setModalOpen(false);
     setEditingClient(null);
-    setStartWithNewVehicle(false);
   }
 
-  function openVehiclesPanel(client: Client) {
-    setVehiclesPanelClosing(false);
-    setVehiclesClient(client);
+  function abrirFicha(client: Client) {
+    setFichaFechando(false);
+    setFichaId(client.id);
   }
 
-  function closeVehiclesPanel() {
-    setVehiclesPanelClosing(true);
+  const fecharFicha = useCallback(() => {
+    setFichaFechando(true);
     window.setTimeout(() => {
-      setVehiclesClient(null);
-      setVehiclesPanelClosing(false);
-    }, 220);
-  }
+      setFichaId(null);
+      setFichaFechando(false);
+    }, FICHA_SAIDA_MS);
+  }, []);
 
   function openAddVehicleModal(client: Client) {
     setVehicleModalClosing(false);
@@ -378,7 +259,6 @@ export function ClientsPage() {
       item.id === clientId ? { ...item, vehicles } : item;
 
     setClients((prev) => prev.map(updateClientVehicles));
-    setVehiclesClient((prev) => (prev ? updateClientVehicles(prev) : prev));
   }
 
   async function handleSaveVehicle(vehicle: VehicleFormItem) {
@@ -556,9 +436,6 @@ export function ClientsPage() {
           : item;
 
       setClients((prev) => prev.map(removeVehicleFromClient));
-      setVehiclesClient((prev) =>
-        prev ? removeVehicleFromClient(prev) : prev
-      );
       setDeleteConfirm(null);
       await loadClients();
     } catch (error) {
@@ -576,203 +453,183 @@ export function ClientsPage() {
     <>
       <Header
         title="Clientes"
-        description="Gerencie o cadastro de clientes"
+        description={
+          loading && clients.length === 0
+            ? "\u00a0" // guarda a linha: a lista logo abaixo já diz que carrega
+            : `${clients.length} ${clients.length === 1 ? "cliente" : "clientes"} e ${totalVehicles} ${totalVehicles === 1 ? "veículo" : "veículos"}`
+        }
         actions={
           <Button variant="primary" onClick={openCreateModal}>
             <Plus size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-            Adicionar novo cliente
+            Novo cliente
           </Button>
         }
       />
 
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative max-w-md flex-1">
-          <MagnifyingGlass
-            size={16}
-            weight={CLIENT_ICON_WEIGHT}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-            aria-hidden
-          />
-          <input
-            type="text"
-            placeholder="Buscar por nome, telefone ou placa..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-lg border border-border bg-input py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted/60 transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-          />
-        </div>
-
-        {!loading && (
-          <div className="flex flex-wrap items-center gap-2">
-            <ClientStatChip
-              label="Total de clientes"
-              value={String(clients.length)}
-              icon={<UsersThree size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />}
-            />
-            <ClientStatChip
-              label="Veículos"
-              value={String(totalVehicles)}
-              icon={<Car size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />}
-            />
-          </div>
-        )}
-      </div>
-
-      {loading ? (
-        <div className="rounded-lg border border-border bg-card shadow-card py-16 text-center text-sm text-muted shadow-card">
-          Carregando clientes...
-        </div>
-      ) : filteredClients.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-lg border border-border bg-card shadow-card py-16 text-center shadow-card">
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
-            <UsersThree size={28} weight={CLIENT_ICON_WEIGHT} className="text-primary" aria-hidden />
-          </div>
-          <p className="font-medium text-foreground">
-            {search ? "Nenhum cliente encontrado" : "Nenhum cliente cadastrado"}
-          </p>
-          {!search && (
-            <Button
-              variant="primary"
-              className="mt-4"
-              onClick={openCreateModal}
-            >
-              <Plus size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-              Adicionar novo cliente
-            </Button>
-          )}
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
-          {filteredClients.map((client) => {
-            const vehicles = client.vehicles ?? [];
-            const vehicleCount = vehicles.length;
-            const plated = vehicles.filter((vehicle) => vehicle.plate?.trim());
-            const missingPlates = vehicleCount - plated.length;
-            const lastService = lastServiceByClient.get(client.id);
-
-            return (
-              <article
-                key={client.id}
-                className="group flex flex-col gap-2 border-b border-border/60 px-4 py-3 transition-colors last:border-b-0 hover:bg-background/60 sm:flex-row sm:items-center sm:gap-4"
+      {clients.length > 0 && (
+        <div className="mb-3">
+          <CampoDeBusca
+            valor={search}
+            onChange={setSearch}
+            placeholder="Nome, carro, placa ou telefone"
+            rotulo="Buscar cliente por nome, carro, placa, telefone ou documento"
+            achados={filteredClients.length}
+            total={clients.length}
+            aoLado={
+              // Largura fixa: trocando o nome da ordem, o botão não anda de
+              // baixo do dedo de quem está apertando de novo.
+              <button
+                type="button"
+                onClick={() => setOrdem(proximaOrdem)}
+                title="Trocar a ordem da lista"
+                aria-label={`Ordem da lista: ${nomeDaOrdem}. Trocar`}
+                className="flex h-11 w-[9.25rem] shrink-0 items-center gap-2 rounded-lg border border-border/80 bg-card px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:h-10"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <h2 className="truncate text-sm font-bold text-foreground">
-                      {client.name}
-                    </h2>
-                    {plated.slice(0, 2).map((vehicle) => (
-                      <span
-                        key={vehicle.id}
-                        className="rounded px-1.5 py-0.5 text-[12px] font-bold tracking-wide text-muted ring-1 ring-border"
-                      >
-                        {vehicle.plate?.trim()}
-                      </span>
-                    ))}
-                    {plated.length > 2 && (
-                      <span className="text-[12px] font-semibold text-muted">
-                        +{plated.length - 2}
-                      </span>
-                    )}
-                    {missingPlates > 0 && (
+                <ArrowsDownUp
+                  size={16}
+                  weight={CLIENT_ICON_WEIGHT}
+                  className="shrink-0 text-muted"
+                  aria-hidden
+                />
+                {nomeDaOrdem}
+              </button>
+            }
+          />
+        </div>
+      )}
+
+      <div className="@container overflow-hidden rounded-[0.875rem] border border-border/65 bg-card shadow-card">
+        {/* Só na primeira carga: trocar a lista por "carregando" depois de
+            salvar devolvia a página ao topo. */}
+        {loading && clients.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-muted">Carregando clientes...</p>
+        ) : clients.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-muted">
+            Nenhum cliente ainda. Cadastre o primeiro em Novo cliente.
+          </p>
+        ) : filteredClients.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-muted">
+            Nada encontrado para “{search.trim()}”.
+          </p>
+        ) : (
+          <>
+            <div
+              className={`hidden items-center gap-x-4 border-b border-border/70 px-5 py-3 text-xs font-medium text-muted @4xl:grid ${COLUNAS}`}
+            >
+              <span>Cliente</span>
+              <span>Telefone</span>
+              <span>Veículos</span>
+              <span>Último serviço</span>
+              <span>Cliente desde</span>
+              <span className="text-right">Ações</span>
+            </div>
+            {filteredClients.map((client) => {
+              const lastService = lastServiceByClient.get(client.id);
+
+              return (
+                <article
+                  key={client.id}
+                  className={`relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-b border-border/60 px-4 py-3 transition-colors last:border-b-0 hover:bg-background/60 @4xl:px-5 @4xl:py-2.5 ${COLUNAS}`}
+                >
+                  <div className="min-w-0">
+                    {/* A linha inteira abre a ficha: a área do botão se
+                        estende por cima dela, e os outros botões ficam acima. */}
+                    <h2 className="text-base font-semibold text-foreground @4xl:text-sm">
                       <button
                         type="button"
-                        onClick={() => openVehiclesPanel(client)}
-                        className="rounded-full bg-warning/12 px-2 py-0.5 text-[12px] font-bold text-warning transition-colors hover:bg-warning/20"
-                        title="Informar a placa"
+                        onClick={() => abrirFicha(client)}
+                        className="block w-full truncate text-left after:absolute after:inset-0 focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent/40"
+                        aria-label={`Abrir ficha de ${client.name}`}
                       >
-                        {missingPlates === 1
-                          ? "Placa pendente"
-                          : `${missingPlates} placas pendentes`}
+                        {client.name}
                       </button>
-                    )}
+                    </h2>
                     {client.pre_cadastro && (
-                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[12px] font-bold text-primary">
-                        Pré-cadastro
-                      </span>
+                      <p className="text-xs font-medium text-warning">
+                        Cadastro incompleto
+                      </p>
                     )}
+                    {client.notes && (
+                      <p className="hidden truncate text-xs text-muted @4xl:block">
+                        {client.notes}
+                      </p>
+                    )}
+                    <div className="mt-0.5 @4xl:hidden">
+                      <CarrosDoCliente vehicles={client.vehicles ?? []} />
+                      <p className="mt-0.5 text-xs text-muted">
+                        {/* Aqui só cabe uma data: a que está ordenando. */}
+                        {ordem === "desde"
+                          ? `Cliente desde ${formatDate(client.created_at)}`
+                          : lastService
+                            ? `Último serviço em ${formatDate(lastService)}`
+                            : "Nunca atendido"}
+                      </p>
+                    </div>
                   </div>
-                  <p className="mt-1 truncate text-xs font-medium text-foreground/80">
-                    {client.phone ? formatPhone(client.phone) : "Sem telefone"}
-                    {" · "}
-                    {vehicleCount} veículo{vehicleCount !== 1 ? "s" : ""}
-                    {" · "}
-                    {lastService
-                      ? `Último serviço ${formatDate(lastService)}`
-                      : "Nunca atendido"}
+
+                  <p className="hidden truncate text-sm tabular-nums text-foreground @4xl:block">
+                    {client.phone ? (
+                      formatPhone(client.phone)
+                    ) : (
+                      <span className="text-muted">Sem telefone</span>
+                    )}
                   </p>
-                  {client.notes && (
-                    <p className="mt-1 truncate text-xs text-muted">{client.notes}</p>
-                  )}
-                </div>
+                  <div className="hidden min-w-0 @4xl:block">
+                    <CarrosDoCliente vehicles={client.vehicles ?? []} />
+                  </div>
+                  <p className="hidden text-sm tabular-nums text-foreground @4xl:block">
+                    {lastService ? (
+                      formatDate(lastService)
+                    ) : (
+                      <span className="text-muted">Nunca</span>
+                    )}
+                  </p>
+                  <p className="hidden text-sm tabular-nums text-foreground @4xl:block">
+                    {formatDate(client.created_at)}
+                  </p>
 
-                {/* Ações discretas: o nome do cliente é o que se procura aqui. */}
-                <div className="flex shrink-0 items-center gap-1 sm:opacity-60 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
-                  {client.phone && (
-                    <a
-                      href={getWhatsAppUrl(client.phone)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#008000] transition-colors hover:bg-[#008000]/10"
-                      title="Abrir conversa no WhatsApp"
-                      aria-label={`WhatsApp de ${client.name}`}
+                  {/* No celular só o WhatsApp; o resto está na ficha. */}
+                  <div className="-mr-2 flex items-center justify-end">
+                    {client.phone && (
+                      <a
+                        href={getWhatsAppUrl(client.phone)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`flex ${BOTAO_DA_LINHA}`}
+                        title="Abrir conversa no WhatsApp"
+                        aria-label={`WhatsApp de ${client.name}`}
+                      >
+                        <WhatsappLogo size={18} weight={CLIENT_ICON_WEIGHT} aria-hidden />
+                      </a>
+                    )}
+                    <Link
+                      href={`/agenda?clientId=${client.id}`}
+                      className={`hidden @4xl:flex ${BOTAO_DA_LINHA}`}
+                      title="Agendar"
+                      aria-label={`Agendar com ${client.name}`}
                     >
-                      <WhatsappLogo size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => openVehiclesPanel(client)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background hover:text-foreground"
-                    title="Ver veículos cadastrados"
-                    aria-label={`Veículos de ${client.name}`}
-                  >
-                    <Car size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-                  </button>
-                  <Link
-                    href={`/agenda?clientId=${client.id}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background hover:text-foreground"
-                    title="Agendar com cliente"
-                    aria-label={`Agendar com ${client.name}`}
-                  >
-                    <CalendarPlus size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(client)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background hover:text-foreground"
-                    title="Editar cliente"
-                    aria-label={`Editar ${client.name}`}
-                  >
-                    <PencilSimple size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(client)}
-                    disabled={deletingId === client.id}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-40"
-                    title="Excluir cliente"
-                    aria-label={`Excluir ${client.name}`}
-                  >
-                    <Trash size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      {!loading && clients.length > 0 && (
-        <p className="mt-4 text-sm text-muted">
-          {filteredClients.length} de {clients.length} cliente
-          {clients.length !== 1 ? "s" : ""}
-        </p>
-      )}
+                      <CalendarPlus size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(client)}
+                      className={`hidden @4xl:flex ${BOTAO_DA_LINHA}`}
+                      title="Editar cliente"
+                      aria-label={`Editar ${client.name}`}
+                    >
+                      <PencilSimple size={16} weight={CLIENT_ICON_WEIGHT} aria-hidden />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </>
+        )}
+      </div>
 
       <ClientFormModal
         open={modalOpen}
         client={editingClient}
-        startWithNewVehicle={startWithNewVehicle}
         onClose={closeModal}
         onSave={handleSave}
       />
@@ -828,119 +685,20 @@ export function ClientsPage() {
         />
       )}
 
-      {vehiclesClient && (
-        <ClientVehiclesPanel
-          client={vehiclesClient}
-          closing={vehiclesPanelClosing}
-          deletingVehicleId={deletingVehicleId}
-          onAddVehicle={openAddVehicleModal}
-          onClose={closeVehiclesPanel}
-          onDeleteVehicle={handleDeleteVehicle}
-          onEditVehicle={openEditVehicleModal}
+      {clienteDaFicha && (
+        <FichaDoCliente
+          client={clienteDaFicha}
+          ultimoServico={lastServiceByClient.get(clienteDaFicha.id)}
+          fechando={fichaFechando}
+          excluindoVeiculoId={deletingVehicleId}
+          onFechar={fecharFicha}
+          onEditar={() => openEditModal(clienteDaFicha)}
+          onExcluir={() => handleDelete(clienteDaFicha)}
+          onAdicionarVeiculo={() => openAddVehicleModal(clienteDaFicha)}
+          onEditarVeiculo={(vehicle) => openEditVehicleModal(clienteDaFicha, vehicle)}
+          onExcluirVeiculo={(vehicle) => handleDeleteVehicle(clienteDaFicha, vehicle)}
         />
       )}
-
-      <style>{`
-        @media (prefers-reduced-motion: no-preference) {
-          .vehicle-panel-overlay-enter {
-            animation: vehicle-panel-fade-in 220ms ease-out both;
-          }
-
-          .vehicle-panel-overlay-exit {
-            animation: vehicle-panel-fade-out 180ms ease-in both;
-          }
-
-          .vehicle-panel-drawer-enter {
-            animation: vehicle-panel-slide-in 240ms ease-out both;
-          }
-
-          .vehicle-panel-drawer-exit {
-            animation: vehicle-panel-slide-out 180ms ease-in both;
-          }
-
-          .vehicle-modal-overlay-enter {
-            animation: vehicle-modal-fade-in 220ms ease-out both;
-          }
-
-          .vehicle-modal-overlay-exit {
-            animation: vehicle-modal-fade-out ${VEHICLE_MODAL_EXIT_MS}ms ease-in both;
-            pointer-events: none;
-          }
-
-          .vehicle-modal-card-enter {
-            animation: vehicle-modal-card-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
-          }
-
-          .vehicle-modal-card-exit {
-            animation: vehicle-modal-card-exit ${VEHICLE_MODAL_EXIT_MS}ms ease-in both;
-            pointer-events: none;
-          }
-        }
-
-        @keyframes vehicle-panel-fade-in {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-
-        @keyframes vehicle-panel-fade-out {
-          from { opacity: 1; }
-          to { opacity: 0; }
-        }
-
-        @keyframes vehicle-panel-slide-in {
-          from {
-            opacity: 0;
-            transform: translateX(28px);
-          }
-          to {
-            opacity: 1;
-            transform: translateX(0);
-          }
-        }
-
-        @keyframes vehicle-panel-slide-out {
-          from {
-            opacity: 1;
-            transform: translateX(0);
-          }
-          to {
-            opacity: 0;
-            transform: translateX(28px);
-          }
-        }
-
-        @keyframes vehicle-modal-fade-in {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-
-        @keyframes vehicle-modal-fade-out {
-          from { opacity: 1; }
-          to { opacity: 0; }
-        }
-
-        @keyframes vehicle-modal-card-enter {
-          from {
-            opacity: 0;
-            transform: translateY(14px) scale(0.96);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-          }
-        }
-
-        @keyframes vehicle-modal-card-exit {
-          from {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-          }
-          to {
-            opacity: 0;
-            transform: translateY(10px) scale(0.97);
-          }
-        }
-      `}</style>
     </>
   );
 }

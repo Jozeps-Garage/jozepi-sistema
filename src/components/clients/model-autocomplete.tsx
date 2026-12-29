@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import {
@@ -23,6 +23,7 @@ export function ModelAutocomplete({
   placeholder,
   onChange,
 }: ModelAutocompleteProps) {
+  const id = useId();
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   // A lista abre só por clicar no campo, e o Enter trocava o conteúdo pela
@@ -74,11 +75,13 @@ export function ModelAutocomplete({
 
   return (
     <div className="relative space-y-1.5">
-      <label className="block text-sm font-semibold text-foreground">
+      <label htmlFor={id} className="label-caps">
         {label}
       </label>
       <div className="relative">
         <input
+          id={id}
+          autoComplete="off"
           value={value}
           onChange={(event) => {
             onChange(event.target.value);
@@ -91,7 +94,7 @@ export function ModelAutocomplete({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           className={cn(
-            "w-full rounded-lg border border-border bg-input px-4 py-2.5 text-sm text-foreground",
+            "w-full rounded-lg border border-border bg-input px-4 py-3 text-base text-foreground sm:py-2.5 sm:text-sm",
             "placeholder:text-muted/60 transition-colors",
             "focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
           )}
@@ -99,7 +102,7 @@ export function ModelAutocomplete({
       </div>
 
       {open && suggestions.length > 0 && (
-        <div className="absolute z-50 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-border bg-white p-1 shadow-xl">
+        <div className="absolute z-50 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-xl">
           {suggestions.map((model, index) => {
             const selected =
               normalizeVehicleModel(value) === normalizeVehicleModel(model);

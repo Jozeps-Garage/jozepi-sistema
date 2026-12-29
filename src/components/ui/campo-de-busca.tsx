@@ -11,6 +11,7 @@ export function CampoDeBusca({
   rotulo,
   achados,
   total,
+  aoLado,
 }: {
   valor: string;
   onChange: (valor: string) => void;
@@ -18,10 +19,14 @@ export function CampoDeBusca({
   rotulo: string;
   achados: number;
   total: number;
+  /** Botão que fica colado na busca, como o de trocar a ordem. */
+  aoLado?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <div className="relative w-full sm:w-96">
+      <div
+        className={`relative sm:w-96 sm:flex-none ${aoLado ? "min-w-0 flex-1" : "w-full"}`}
+      >
         <MagnifyingGlass
           size={16}
           weight="light"
@@ -55,7 +60,11 @@ export function CampoDeBusca({
           </button>
         )}
       </div>
-      <p aria-live="polite" className="text-xs text-muted empty:hidden">
+      {aoLado}
+      <p
+        aria-live="polite"
+        className="basis-full text-xs text-muted empty:hidden sm:basis-auto"
+      >
         {valor.trim() ? `${achados} de ${total}` : ""}
       </p>
     </div>

@@ -5,15 +5,15 @@ import { X } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ModelAutocomplete } from "@/components/clients/model-autocomplete";
+import { useBodyScrollLock } from "@/lib/utils/body-scroll-lock";
 import { vehicleEditableName } from "@/lib/vehicles/format";
 import {
   emptyVehicle,
-  type Client,
   type Vehicle,
   type VehicleFormItem,
 } from "@/types/client";
 
-const CLIENT_ICON_WEIGHT = "light" as const;
+export const VEHICLE_MODAL_EXIT_MS = 180;
 
 export function createVehicleFormItem(vehicle?: Vehicle | null): VehicleFormItem {
   if (vehicle) {
@@ -46,25 +46,33 @@ export function createVehicleFormItem(vehicle?: Vehicle | null): VehicleFormItem
   };
 }
 
+/**
+ * O carro do cliente. Serve para o que já está salvo (`vehicle`) e para o que
+ * ainda está só no formulário do cliente (`rascunho`): eram duas telas iguais.
+ */
 export function VehicleFormModal({
   client,
   vehicle,
+  rascunho,
   closing,
   onClose,
   onSave,
 }: {
-  client: Client;
+  client?: { name: string };
   vehicle?: Vehicle | null;
+  rascunho?: VehicleFormItem;
   closing: boolean;
   onClose: () => void;
-  onSave: (vehicle: VehicleFormItem) => Promise<void>;
+  onSave: (vehicle: VehicleFormItem) => void | Promise<void>;
 }) {
-  const [form, setForm] = useState<VehicleFormItem>(() =>
-    createVehicleFormItem(vehicle)
+  const [form, setForm] = useState<VehicleFormItem>(
+    () => rascunho ?? createVehicleFormItem(vehicle)
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const isEditing = !!vehicle;
+  const isEditing = Boolean(vehicle || rascunho?.id || rascunho?.model);
+
+  useBodyScrollLock(true);
 
   useEffect(() => {
     return () => {
@@ -80,8 +88,13 @@ export function VehicleFormModal({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setSaving(true);
 
+    if (!form.model.trim()) {
+      setError("Preencha o veículo.");
+      return;
+    }
+
+    setSaving(true);
     try {
       await onSave(form);
       onClose();
@@ -93,48 +106,43 @@ export function VehicleFormModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
-      <button
-        type="button"
-        aria-label="Fechar formulário de veículo"
-        className={`absolute inset-0 bg-foreground/40 backdrop-blur-sm ${
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6"
+    >
+      <div
+        className={`absolute inset-0 bg-foreground/25 backdrop-blur-sm ${
           closing ? "vehicle-modal-overlay-exit" : "vehicle-modal-overlay-enter"
         }`}
         onClick={onClose}
+        aria-hidden
       />
       <form
         onSubmit={handleSubmit}
-        className={`relative z-[101] max-h-[82dvh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card shadow-card p-4 shadow-2xl sm:p-5 ${
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEditing ? "Editar veículo" : "Adicionar veículo"}
+        className={`relative w-full max-w-lg rounded-[0.875rem] border border-border/65 bg-card p-5 shadow-2xl ${
           closing ? "vehicle-modal-card-exit" : "vehicle-modal-card-enter"
         }`}
       >
         <div className="mb-4 flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold text-success">
-              {client.name}
-            </p>
-            <h2 className="mt-1 text-lg font-bold text-foreground">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold text-foreground">
               {isEditing ? "Editar veículo" : "Adicionar veículo"}
             </h2>
-            <p className="mt-1 text-xs text-muted">
-              Preencha somente os dados do veículo.
-            </p>
+            {client?.name && (
+              <p className="mt-0.5 truncate text-sm text-muted">{client.name}</p>
+            )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-background text-muted transition-colors hover:text-foreground"
+            className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:text-foreground"
             aria-label="Fechar"
           >
-            <X size={20} weight={CLIENT_ICON_WEIGHT} aria-hidden />
+            <X size={18} weight="light" aria-hidden />
           </button>
         </div>
-
-        {error && (
-          <div className="mb-4 rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger">
-            {error}
-          </div>
-        )}
 
         {/* O ano segue no estado, sem campo. A marca não: ela é parte do nome
             que o campo abaixo edita por inteiro. */}
@@ -156,25 +164,60 @@ export function VehicleFormModal({
           />
         </div>
 
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:justify-end">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onClose}
-            className="w-full sm:w-auto"
-          >
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-danger">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-5 flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
             Cancelar
           </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            loading={saving}
-            className="w-full sm:w-auto"
-          >
+          <Button type="submit" variant="primary" loading={saving}>
             {isEditing ? "Salvar veículo" : "Adicionar veículo"}
           </Button>
         </div>
       </form>
+
+      <style>{`
+        @media (prefers-reduced-motion: no-preference) {
+          .vehicle-modal-overlay-enter {
+            animation: vehicle-modal-fade 220ms ease-out both;
+          }
+
+          .vehicle-modal-overlay-exit {
+            animation: vehicle-modal-fade-out ${VEHICLE_MODAL_EXIT_MS}ms ease-in both;
+            pointer-events: none;
+          }
+
+          .vehicle-modal-card-enter {
+            animation: vehicle-modal-card-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+          }
+
+          .vehicle-modal-card-exit {
+            animation: vehicle-modal-card-exit ${VEHICLE_MODAL_EXIT_MS}ms ease-in both;
+            pointer-events: none;
+          }
+        }
+
+        @keyframes vehicle-modal-fade {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+
+        @keyframes vehicle-modal-fade-out {
+          to { opacity: 0; }
+        }
+
+        @keyframes vehicle-modal-card-enter {
+          from { opacity: 0; transform: translateY(14px) scale(0.96); }
+        }
+
+        @keyframes vehicle-modal-card-exit {
+          to { opacity: 0; transform: translateY(10px) scale(0.97); }
+        }
+      `}</style>
     </div>
   );
 }

@@ -1,25 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { vehicleEditableName } from "@/lib/vehicles/format";
-import { createPortal } from "react-dom";
-import {
-  Car,
-  IdentificationCard,
-  PencilSimple,
-  Plus,
-  Trash,
-  X,
-} from "@phosphor-icons/react";
+import { PencilSimple, Plus, Trash, X } from "@phosphor-icons/react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { ModelAutocomplete } from "@/components/clients/model-autocomplete";
+import {
+  createVehicleFormItem,
+  VEHICLE_MODAL_EXIT_MS,
+  VehicleFormModal,
+} from "@/components/clients/vehicle-form-modal";
+import { useBodyScrollLock } from "@/lib/utils/body-scroll-lock";
 import {
   type Client,
   type ClientFormData,
   type VehicleFormItem,
   emptyClientForm,
-  emptyVehicle,
 } from "@/types/client";
 import { formatPhone, normalizeOptionalPhone } from "@/lib/utils/format";
 import { describeDocumentProblem, formatDocument } from "@/lib/utils/document";
@@ -28,175 +23,19 @@ import { vehicleName } from "@/lib/vehicles/format";
 interface ClientFormModalProps {
   open: boolean;
   client?: Client | null;
-  startWithNewVehicle?: boolean;
   onClose: () => void;
   onSave: (data: ClientFormData) => Promise<void>;
 }
 
-const VEHICLE_FORM_EXIT_MS = 180;
 const CLIENT_MODAL_ICON_WEIGHT = "light" as const;
-
-function mapVehicleFromClient(v: NonNullable<Client["vehicles"]>[0]): VehicleFormItem {
-  return {
-    uiKey: v.id,
-    id: v.id,
-    // Igual ao modal do veículo: o nome inteiro num campo só.
-    brand: "",
-    model: vehicleEditableName(v),
-    plate: v.plate ?? "",
-    year: v.year ? String(v.year) : "",
-    photoUrl1: v.photo_url_1,
-    photoUrl2: v.photo_url_2,
-    photoFile1: null,
-    photoFile2: null,
-    previewUrl1: v.photo_url_1,
-    previewUrl2: v.photo_url_2,
-    removePhoto1: false,
-    removePhoto2: false,
-  };
-}
-
-function createVehicleItem(): VehicleFormItem {
-  return {
-    ...emptyVehicle,
-    uiKey:
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `vehicle-${Date.now()}-${Math.random()}`,
-  };
-}
 
 function getVehicleKey(vehicle: VehicleFormItem, index: number) {
   return vehicle.uiKey ?? vehicle.id ?? `vehicle-${index}`;
 }
 
-function VehicleEditorModal({
-  vehicle,
-  closing,
-  onClose,
-  onSave,
-}: {
-  vehicle: VehicleFormItem;
-  closing: boolean;
-  onClose: () => void;
-  onSave: (vehicle: VehicleFormItem) => void;
-}) {
-  const [form, setForm] = useState<VehicleFormItem>(vehicle);
-  const [error, setError] = useState<string | null>(null);
-  const isEditing = !!vehicle.id || !!vehicle.brand || !!vehicle.model || !!vehicle.plate;
-
-  useEffect(() => {
-    return () => {
-      if (form.previewUrl1?.startsWith("blob:")) URL.revokeObjectURL(form.previewUrl1);
-      if (form.previewUrl2?.startsWith("blob:")) URL.revokeObjectURL(form.previewUrl2);
-    };
-  }, [form.previewUrl1, form.previewUrl2]);
-
-  function updateVehicle(patch: Partial<VehicleFormItem>) {
-    setForm((prev) => ({ ...prev, ...patch }));
-  }
-
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-
-    if (!form.model.trim()) {
-      setError("Preencha o veículo.");
-      return;
-    }
-
-    onSave(form);
-  }
-
-  if (typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 sm:p-6">
-      <button
-        type="button"
-        aria-label="Fechar formulário de veículo"
-        className={`absolute inset-0 bg-foreground/40 backdrop-blur-sm ${
-          closing ? "client-vehicle-overlay-exit" : "client-vehicle-overlay-enter"
-        }`}
-        onClick={onClose}
-      />
-      <form
-        onSubmit={handleSubmit}
-        className={`relative z-[131] max-h-[82dvh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card shadow-card p-4 shadow-2xl sm:p-5 ${
-          closing ? "client-vehicle-card-exit" : "client-vehicle-card-enter"
-        }`}
-      >
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold text-success">
-              Veículo do cliente
-            </p>
-            <h3 className="mt-1 text-lg font-bold text-foreground">
-              {isEditing ? "Editar veículo" : "Adicionar veículo"}
-            </h3>
-            <p className="mt-1 text-xs text-muted">
-              Preencha somente os dados do veículo.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-background text-muted transition-colors hover:text-foreground"
-            aria-label="Fechar"
-          >
-            <X size={20} weight={CLIENT_MODAL_ICON_WEIGHT} aria-hidden />
-          </button>
-        </div>
-
-        {error && (
-          <div className="mb-4 rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger">
-            {error}
-          </div>
-        )}
-
-        {/* O ano continua no estado, sem campo. A marca não: ela é parte do
-            nome que o campo abaixo edita por inteiro. */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <ModelAutocomplete
-            label="Veículo"
-            brand={form.brand}
-            value={form.model}
-            onChange={(model) => updateVehicle({ model })}
-            placeholder="Ex.: Civic prata"
-          />
-          <Input
-            label="Placa (opcional)"
-            value={form.plate}
-            onChange={(event) =>
-              updateVehicle({ plate: event.target.value.toUpperCase() })
-            }
-            placeholder="ABC-1D23"
-          />
-        </div>
-
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:justify-end">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onClose}
-            className="w-full sm:w-auto"
-          >
-            Cancelar
-          </Button>
-          <Button type="submit" variant="primary" className="w-full sm:w-auto">
-            Salvar veículo
-          </Button>
-        </div>
-      </form>
-    </div>,
-    document.body
-  );
-}
-
 export function ClientFormModal({
   open,
   client,
-  startWithNewVehicle = false,
   onClose,
   onSave,
 }: ClientFormModalProps) {
@@ -212,6 +51,8 @@ export function ClientFormModal({
 
   const isEditing = !!client;
 
+  useBodyScrollLock(open);
+
   useEffect(() => {
     if (open) {
       const nextForm = client
@@ -221,7 +62,7 @@ export function ClientFormModal({
             document: client.document ?? "",
             email: client.email ?? "",
             notes: client.notes ?? "",
-            vehicles: client.vehicles?.map(mapVehicleFromClient) ?? [],
+            vehicles: client.vehicles?.map(createVehicleFormItem) ?? [],
           }
         : emptyClientForm;
 
@@ -230,7 +71,7 @@ export function ClientFormModal({
         setError(null);
         setRemovingVehicleKeys(new Set());
         setVehicleModalIndex(null);
-        setVehicleDraft(startWithNewVehicle ? createVehicleItem() : null);
+        setVehicleDraft(null);
         setVehicleModalClosing(false);
       });
     }
@@ -242,7 +83,7 @@ export function ClientFormModal({
       });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, client, startWithNewVehicle]);
+  }, [open, client]);
 
   if (!open) return null;
 
@@ -256,7 +97,7 @@ export function ClientFormModal({
   function openVehicleModal(index: number | null) {
     setVehicleModalClosing(false);
     setVehicleModalIndex(index);
-    setVehicleDraft(index === null ? createVehicleItem() : form.vehicles[index]);
+    setVehicleDraft(index === null ? createVehicleFormItem() : form.vehicles[index]);
   }
 
   function closeVehicleModal() {
@@ -267,7 +108,7 @@ export function ClientFormModal({
       setVehicleDraft(null);
       setVehicleModalIndex(null);
       setVehicleModalClosing(false);
-    }, VEHICLE_FORM_EXIT_MS);
+    }, VEHICLE_MODAL_EXIT_MS);
   }
 
   function saveVehicleFromModal(vehicle: VehicleFormItem) {
@@ -280,7 +121,6 @@ export function ClientFormModal({
               index === vehicleModalIndex ? vehicle : item
             ),
     }));
-    closeVehicleModal();
   }
 
   function removeVehicle(index: number) {
@@ -338,170 +178,163 @@ export function ClientFormModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4"
+    >
       <div
-        className="absolute inset-0 bg-foreground/40 backdrop-blur-sm"
+        className="absolute inset-0 bg-foreground/25 backdrop-blur-sm"
         onClick={onClose}
+        aria-hidden
       />
-      <div className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card shadow-card p-6 shadow-xl">
-        <div className="mb-6 flex items-center justify-between">
+      {/* Título e botões ficam parados; só os campos rolam. O erro aparece
+          junto do botão: no topo ele ficava fora da vista de quem salvou. */}
+      <form
+        onSubmit={handleSubmit}
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEditing ? "Editar cliente" : "Novo cliente"}
+        className="relative z-10 flex max-h-[92dvh] w-full max-w-xl flex-col rounded-[0.875rem] border border-border/65 bg-card shadow-2xl"
+      >
+        <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
           <h2 className="text-lg font-semibold text-foreground">
             {isEditing ? "Editar cliente" : "Novo cliente"}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-muted transition-colors hover:bg-background hover:text-foreground"
+            className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-muted transition-colors hover:text-foreground"
+            aria-label="Fechar"
           >
-            <X size={20} weight={CLIENT_MODAL_ICON_WEIGHT} aria-hidden />
+            <X size={18} weight={CLIENT_MODAL_ICON_WEIGHT} aria-hidden />
           </button>
         </div>
 
-        {error && (
-          <div className="mb-4 rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger">
-            {error}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 pt-1">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+            <Input
+              label="Nome"
+              value={form.name}
+              onChange={(e) => updateField("name", e.target.value)}
+              placeholder="Nome do cliente"
+              required
+            />
+
+            <Input
+              label="Telefone (opcional)"
+              type="tel"
+              value={form.phone}
+              onChange={(e) => updateField("phone", e.target.value)}
+              placeholder="(54) 99999-9999"
+            />
+
+            {/* O documento não é opcional por capricho: sem ele a prefeitura
+                recusa a NFS-e, e aí a nota não sai na hora de faturar. */}
+            <Input
+              label="CPF ou CNPJ (para nota fiscal)"
+              inputMode="numeric"
+              value={form.document}
+              onChange={(e) => updateField("document", e.target.value)}
+              onBlur={(e) => updateField("document", formatDocument(e.target.value))}
+              placeholder="000.000.000-00"
+            />
+
+            <Input
+              label="E-mail (opcional)"
+              type="email"
+              value={form.email}
+              onChange={(e) => updateField("email", e.target.value)}
+              placeholder="cliente@email.com"
+            />
           </div>
-        )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Input
-            label="Nome"
-            value={form.name}
-            onChange={(e) => updateField("name", e.target.value)}
-            placeholder="Nome do cliente"
-            required
-          />
-
-          <Input
-            label="Telefone (opcional)"
-            value={form.phone}
-            onChange={(e) => updateField("phone", e.target.value)}
-            placeholder="(11) 99999-9999"
-          />
-
-          {/* O documento não é opcional por capricho: sem ele a prefeitura
-              recusa a NFS-e, e aí a nota não sai na hora de faturar. */}
-          <Input
-            label="CPF ou CNPJ (para nota fiscal)"
-            value={form.document}
-            onChange={(e) => updateField("document", e.target.value)}
-            onBlur={(e) => updateField("document", formatDocument(e.target.value))}
-            placeholder="000.000.000-00"
-          />
-
-          <Input
-            label="E-mail (opcional)"
-            type="email"
-            value={form.email}
-            onChange={(e) => updateField("email", e.target.value)}
-            placeholder="cliente@email.com"
-          />
-
-          <div className="space-y-3">
-            <div className="space-y-3">
-              <label className="flex items-center gap-2 text-sm font-medium text-foreground">
-                <Car size={16} weight={CLIENT_MODAL_ICON_WEIGHT} className="text-muted" aria-hidden />
-                Veículos
-              </label>
+          <div className="mt-4">
+            <div className="flex items-center justify-between gap-3">
+              <p className="label-caps">Veículos</p>
               <button
                 type="button"
                 onClick={() => openVehicleModal(null)}
-                className="group flex w-full items-center justify-between rounded-lg border border-success/30 bg-success/10 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-success/60 hover:bg-success/15 hover:shadow-card-hover"
+                className="-mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-primary transition-colors hover:bg-background sm:min-h-9"
               >
-                <span>
-                  <span className="block text-sm font-semibold text-success">
-                    Adicionar veículo
-                  </span>
-                  <span className="mt-0.5 block text-xs text-muted">
-                    Nome do carro e a placa, se já souber
-                  </span>
-                </span>
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-success text-white transition-transform duration-200 group-hover:scale-110">
-                  <Plus size={20} weight={CLIENT_MODAL_ICON_WEIGHT} aria-hidden />
-                </span>
+                <Plus size={14} weight={CLIENT_MODAL_ICON_WEIGHT} aria-hidden />
+                Adicionar
               </button>
             </div>
 
             {form.vehicles.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border bg-background/50 px-4 py-3 text-center text-sm text-muted">
-                Nenhum veículo adicionado
-              </p>
+              <p className="text-sm text-muted">Nenhum veículo ainda.</p>
             ) : (
-              <div className="space-y-3">
+              <ul className="divide-y divide-border/60 rounded-lg border border-border/70">
                 {form.vehicles.map((vehicle, index) => {
                   const vehicleKey = getVehicleKey(vehicle, index);
-                  const isRemoving = removingVehicleKeys.has(vehicleKey);
+                  const nome = vehicleName(vehicle, "Veículo sem nome");
 
                   return (
-                    <div
+                    <li
                       key={vehicleKey}
-                      className={`rounded-lg border border-border bg-background shadow-card/30 p-4 transition-all duration-200 ${
-                        isRemoving
-                          ? "vehicle-card-exit pointer-events-none"
-                          : "vehicle-card-enter"
+                      className={`flex items-center gap-3 py-1.5 pl-3 pr-1 transition-opacity duration-200 ${
+                        removingVehicleKeys.has(vehicleKey)
+                          ? "pointer-events-none opacity-0"
+                          : ""
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <span className="text-xs font-medium text-muted">
-                            Veículo {index + 1}
-                          </span>
-                          <p className="mt-1 truncate text-sm font-semibold text-foreground">
-                            {vehicleName(vehicle, "Veículo sem nome")}
-                          </p>
-                          <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-primary">
-                            <IdentificationCard
-                              size={14}
-                              weight={CLIENT_MODAL_ICON_WEIGHT}
-                              className="shrink-0"
-                              aria-hidden
-                            />
-                            <span className="truncate">
-                              {vehicle.plate || "Placa não informada"}
-                              {vehicle.year ? ` • ${vehicle.year}` : ""}
-                            </span>
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openVehicleModal(index)}
-                            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-success/10 px-3 py-2 text-xs font-semibold text-success transition-all duration-200 hover:-translate-y-0.5 hover:bg-success hover:text-white hover:shadow-card-hover"
-                          >
-                            <PencilSimple size={16} weight={CLIENT_MODAL_ICON_WEIGHT} aria-hidden />
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeVehicle(index)}
-                            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-danger/10 px-3 py-2 text-xs font-semibold text-danger transition-all duration-200 hover:-translate-y-0.5 hover:bg-danger hover:text-white hover:shadow-card-hover"
-                          >
-                            <Trash size={16} weight={CLIENT_MODAL_ICON_WEIGHT} aria-hidden />
-                            Excluir
-                          </button>
-                        </div>
+                      <p className="min-w-0 flex-1 break-words text-sm font-medium text-foreground">
+                        {nome}
+                        <span className="ml-2 whitespace-nowrap font-normal text-muted">
+                          {vehicle.plate || (
+                            <span className="text-warning">sem placa</span>
+                          )}
+                          {vehicle.year ? ` · ${vehicle.year}` : ""}
+                        </span>
+                      </p>
+                      <div className="flex shrink-0 items-center">
+                        <button
+                          type="button"
+                          onClick={() => openVehicleModal(index)}
+                          className="flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background hover:text-foreground sm:h-9 sm:w-9"
+                          title="Editar veículo"
+                          aria-label={`Editar ${nome}`}
+                        >
+                          <PencilSimple size={16} weight={CLIENT_MODAL_ICON_WEIGHT} aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeVehicle(index)}
+                          className="flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger sm:h-9 sm:w-9"
+                          title="Tirar veículo"
+                          aria-label={`Tirar ${nome}`}
+                        >
+                          <Trash size={16} weight={CLIENT_MODAL_ICON_WEIGHT} aria-hidden />
+                        </button>
                       </div>
-                    </div>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             )}
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-sm font-semibold text-foreground">
+          <div className="mt-4 space-y-1.5">
+            <label htmlFor="cliente-observacoes" className="label-caps">
               Observações
             </label>
             <textarea
+              id="cliente-observacoes"
               value={form.notes}
               onChange={(e) => updateField("notes", e.target.value)}
-              placeholder="Anotações sobre o cliente..."
-              rows={3}
-              className="w-full resize-none rounded-lg border border-border bg-input px-4 py-2.5 text-sm text-foreground placeholder:text-muted/60 transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+              placeholder="Anotações sobre o cliente"
+              rows={2}
+              className="w-full resize-none rounded-lg border border-border bg-input px-4 py-2.5 text-base text-foreground placeholder:text-muted/60 transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 sm:text-sm"
             />
           </div>
+        </div>
 
-          <div className="flex justify-end gap-3 pt-2">
+        <div className="border-t border-border/70 px-5 py-3">
+          {error && (
+            <p role="alert" className="mb-2 text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancelar
             </Button>
@@ -509,70 +342,19 @@ export function ClientFormModal({
               {isEditing ? "Salvar" : "Cadastrar"}
             </Button>
           </div>
-        </form>
-      </div>
+        </div>
+      </form>
+
       {vehicleDraft && (
-        <VehicleEditorModal
+        <VehicleFormModal
           key={getVehicleKey(vehicleDraft, vehicleModalIndex ?? form.vehicles.length)}
-          vehicle={vehicleDraft}
+          client={form.name.trim() ? { name: form.name } : undefined}
+          rascunho={vehicleDraft}
           closing={vehicleModalClosing}
           onClose={closeVehicleModal}
           onSave={saveVehicleFromModal}
         />
       )}
-      <style>{`
-        @media (prefers-reduced-motion: no-preference) {
-          .client-vehicle-overlay-enter {
-            animation: client-vehicle-fade-in 220ms ease-out both;
-          }
-
-          .client-vehicle-overlay-exit {
-            animation: client-vehicle-fade-out ${VEHICLE_FORM_EXIT_MS}ms ease-in both;
-            pointer-events: none;
-          }
-
-          .client-vehicle-card-enter {
-            animation: client-vehicle-card-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
-          }
-
-          .client-vehicle-card-exit {
-            animation: client-vehicle-card-exit ${VEHICLE_FORM_EXIT_MS}ms ease-in both;
-            pointer-events: none;
-          }
-        }
-
-        @keyframes client-vehicle-fade-in {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-
-        @keyframes client-vehicle-fade-out {
-          from { opacity: 1; }
-          to { opacity: 0; }
-        }
-
-        @keyframes client-vehicle-card-enter {
-          from {
-            opacity: 0;
-            transform: translateY(14px) scale(0.96);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-          }
-        }
-
-        @keyframes client-vehicle-card-exit {
-          from {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-          }
-          to {
-            opacity: 0;
-            transform: translateY(10px) scale(0.97);
-          }
-        }
-      `}</style>
     </div>
   );
 }
