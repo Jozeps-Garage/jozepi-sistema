@@ -13,6 +13,17 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // No desenvolvimento o arquivo de estilo tem sempre o mesmo nome, e o
+      // Safari usava a cópia guardada sem perguntar ao servidor: a tela saía
+      // com o visual velho. No site publicado o nome muda a cada versão.
+      ...(process.env.NODE_ENV === "development"
+        ? [
+            {
+              source: "/_next/static/:arquivo(.*\\.css)",
+              headers: [{ key: "Cache-Control", value: "no-store" }],
+            },
+          ]
+        : []),
       {
         source: "/(.*)",
         headers: [

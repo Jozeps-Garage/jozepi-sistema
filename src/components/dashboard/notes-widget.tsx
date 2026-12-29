@@ -176,9 +176,7 @@ export function NotesWidget({
                 {nota.body}
               </p>
               {/* Com mouse, só aparece ao passar por cima. No toque não existe
-                  "passar por cima", então fica sempre à vista.
-                  Escondida por padrão e mostrada no hover, e não o contrário:
-                  com `not-group-hover` ela não sumia mais no Safari. */}
+                  "passar por cima", então fica sempre à vista. */}
               <button
                 type="button"
                 onClick={() => void mudar({ nota, motivo: "Apagada" }, true)}
