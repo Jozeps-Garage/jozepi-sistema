@@ -104,7 +104,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const issRate = Number(workshop?.nfse_iss_rate);
+  // Em branco não é zero: `Number(null)` dá 0, e a nota saía com alíquota de 0%
+  // sem ninguém ter escolhido isso. Zero só quando está escrito.
+  const issRate =
+    workshop?.nfse_iss_rate == null ? NaN : Number(workshop.nfse_iss_rate);
   if (!Number.isFinite(issRate)) {
     return NextResponse.json(
       {
