@@ -170,7 +170,7 @@ function horaCurta(hora: string) {
 }
 
 /** Quanto o painel do dia leva para abrir e fechar no computador. */
-const PAINEL_MS = 300;
+const PAINEL_MS = 420;
 /** Acima disso os cartões do dia não cabem em pé ao lado do calendário. */
 const CARTOES_EM_UMA_COLUNA = 3;
 
@@ -1229,7 +1229,7 @@ export function AgendaCalendar() {
   })();
   const timelineMarkers = ["07h", "09h", "11h", "13h", "15h", "17h", "19h"];
   const agendandoNoPainel = creating && !formFromServiceList;
-  const painelAberto = dayDrawerOpen || agendandoNoPainel;
+  const painelAberto = dayDrawerOpen || (agendandoNoPainel && !painelSaindo);
   const cartoesEmDuasColunas =
     !agendandoNoPainel && selectedAppointments.length > CARTOES_EM_UMA_COLUNA;
   const painelLargo = agendandoNoPainel || cartoesEmDuasColunas;
@@ -1631,15 +1631,21 @@ export function AgendaCalendar() {
     setNotesPanelOpen(false);
     setNotesDraft("");
     setFormClosing(true);
+    // O painel vai embora com o formulário ainda dentro: trocar o conteúdo no
+    // meio do caminho fazia ele encolher de um tranco.
+    const recolher = recolherDepoisRef.current;
+    if (recolher) fecharPainelDoDia();
 
-    window.setTimeout(() => {
-      resetForm();
-      setEditingAppointmentId(null);
-      setCreating(false);
-      setFormClosing(false);
-      setFormFromServiceList(false);
-      if (recolherDepoisRef.current) fecharPainelDoDia();
-    }, 220);
+    window.setTimeout(
+      () => {
+        resetForm();
+        setEditingAppointmentId(null);
+        setCreating(false);
+        setFormClosing(false);
+        setFormFromServiceList(false);
+      },
+      recolher ? PAINEL_MS : 220
+    );
   }
 
   function syncSelectedDate(date: string) {
@@ -2179,14 +2185,16 @@ export function AgendaCalendar() {
       {/* Tela larga: calendário e painel do dia lado a lado. Fechado, o painel
           é uma tira no canto; ao abrir, a coluna dele cresce e a do calendário
           encolhe junto. O painel nunca passa da altura do calendário: quando
-          precisa de espaço, fica mais largo. A margem com o mesmo tanto de
-          espaço por dentro deixa a sombra dos cartões fora do corte. */}
+          precisa de espaço, fica mais largo, até metade da tela. Mais do que
+          isso espremia o calendário e os nomes sumiam. A margem com o mesmo
+          tanto de espaço por dentro deixa a sombra dos cartões fora do corte. */}
+      <div className="mt-4 xl:@container">
       <div
-        className={`mt-4 grid grid-cols-1 items-start gap-4 xl:-mx-4 xl:items-stretch xl:overflow-x-clip xl:px-4 xl:transition-[grid-template-columns] xl:duration-300 xl:ease-out motion-reduce:transition-none ${
+        className={`grid grid-cols-1 items-start gap-4 xl:-mx-4 xl:items-stretch xl:overflow-x-clip xl:px-4 xl:transition-[grid-template-columns] xl:duration-[420ms] xl:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${
           !painelAberto
             ? "xl:grid-cols-[minmax(0,1fr)_3.5rem]"
             : painelLargo
-              ? "xl:grid-cols-[minmax(0,1fr)_44rem]"
+              ? "xl:grid-cols-[minmax(0,1fr)_clamp(36rem,50cqw,44rem)]"
               : "xl:grid-cols-[minmax(0,1fr)_24rem]"
         }`}
       >
@@ -2205,6 +2213,18 @@ export function AgendaCalendar() {
             </h2>
 
             <div className="flex shrink-0 items-center gap-1.5">
+              {/* À esquerda das setas: quando ele sai, nada muda de lugar. */}
+              {!painelAberto && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="painel-do-dia-surge mr-2 hidden min-h-10 px-3 py-2 text-sm xl:inline-flex"
+                  onClick={agendarPeloCalendario}
+                >
+                  <Plus size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
+                  Novo agendamento
+                </Button>
+              )}
               <button
                 type="button"
                 onClick={() => setCurrentMonth((prev) => addMonths(prev, -1))}
@@ -2233,27 +2253,16 @@ export function AgendaCalendar() {
               >
                 <CaretRight size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
               </button>
-              {!painelAberto && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  className="ml-2 hidden min-h-10 px-3 py-2 text-sm xl:inline-flex"
-                  onClick={agendarPeloCalendario}
-                >
-                  <Plus size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
-                  Novo agendamento
-                </Button>
-              )}
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 px-2 pt-2.5 text-center text-xs font-medium text-muted @xl:px-3 @xl:text-left">
+          <div className="grid grid-cols-7 gap-1 px-2 pt-2.5 text-center text-xs font-medium text-muted sm:px-3 sm:text-left">
             {weekdays.map((weekday) => (
-              <span key={weekday} className="@xl:pl-2.5">{weekday}</span>
+              <span key={weekday} className="sm:pl-2.5 xl:pl-2">{weekday}</span>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1 p-2 @xl:p-3 xl:py-3">
+          <div className="grid grid-cols-7 gap-1 p-2 sm:p-3">
             {calendarDays.map((day, index) => {
               const key = dateKey(day);
               const dayAppointments = (appointmentsByDate[key] ?? []).sort((a, b) =>
@@ -2273,33 +2282,31 @@ export function AgendaCalendar() {
                   key={key}
                   onClick={() => selectCalendarDate(day)}
                   style={index === 0 ? { gridColumnStart: day.getDay() + 1 } : undefined}
-                  className={`flex min-h-13 min-w-0 flex-col items-center rounded-lg border p-1 text-left transition-colors @xl:max-xl:min-h-[5.5rem] @xl:items-stretch @xl:p-1.5 xl:min-h-[6.5rem] ${
+                  className={`flex min-h-13 min-w-0 flex-col items-center rounded-lg border p-1 text-left transition-colors sm:min-h-[5.5rem] sm:items-stretch sm:p-1.5 xl:min-h-[6.5rem] xl:p-1 ${
                     isSelected
                       ? "border-primary/50 bg-primary/5"
                       : "border-transparent hover:border-border hover:bg-background"
                   }`}
                 >
-                  {/* Quem manda é a largura do calendário, não a da tela: ele
-                      encolhe quando o painel abre. Estreito, a quantidade no
-                      lugar dos nomes, embaixo do número: lado a lado
+                  {/* No celular a quantidade vai embaixo do número: lado a lado
                       "4" e "5" se liam como 45. */}
-                  <div className="flex flex-col items-center gap-0.5 @xl:items-start">
+                  <div className="flex flex-col items-center gap-0.5 sm:items-start">
                     <span
-                      className={`flex h-6 w-6 items-center justify-center rounded-full text-sm font-semibold @xl:text-xs ${
+                      className={`flex h-6 w-6 items-center justify-center rounded-full text-sm font-semibold sm:text-xs ${
                         isToday ? "bg-primary text-white" : "text-foreground"
                       }`}
                     >
                       {day.getDate()}
                     </span>
                     {dayAppointments.length > 0 && (
-                      <span className="flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary @xl:hidden">
+                      <span className="flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary sm:hidden">
                         {dayAppointments.length}
                       </span>
                     )}
                   </div>
 
                   {dayAppointments.length > 0 && (
-                    <div className="mt-1 hidden w-full flex-col gap-0.5 @xl:flex">
+                    <div className="mt-1 hidden w-full flex-col gap-0.5 sm:flex">
                       {visibleAppointments.map((appointment) => {
                         const style = getStatusStyle(appointment.status);
                         const multiDayClass = appointment.isMultiDay
@@ -2316,19 +2323,27 @@ export function AgendaCalendar() {
                             className={`calendar-appointment-pill ${style.calendarPill} ${multiDayClass}`}
                             title={`${descreverPeriodo(appointment)} • ${appointment.client}`}
                           >
-                            {/* Dia seguinte do mesmo serviço: a seta no lugar
-                                da hora, e o nome continua dizendo de quem é. */}
-                            {appointment.isContinuation
-                              ? "→"
-                              : horaCurta(appointment.startTime)}{" "}
-                            {getShortClientName(appointment.client)}
+                            {/* Com o calendário encolhido a hora se recolhe e
+                                deixa o lugar para o nome, que é o que se
+                                procura. Dia seguinte do mesmo serviço: a seta
+                                no lugar da hora. */}
+                            <span className="calendar-pill-texto">
+                              <span className="calendar-pill-hora">
+                                {appointment.isContinuation
+                                  ? "→"
+                                  : horaCurta(appointment.startTime)}
+                                {"\u00a0"}
+                              </span>
+                              {getShortClientName(appointment.client)}
+                            </span>
                           </span>
                         );
                       })}
 
                       {hiddenAppointmentsCount > 0 && (
-                        <span className="px-1.5 text-xs text-muted">
-                          +{hiddenAppointmentsCount} mais
+                        <span className="whitespace-nowrap px-1.5 text-xs text-muted">
+                          +{hiddenAppointmentsCount}
+                          <span className="hidden @md:inline"> mais</span>
                         </span>
                       )}
                     </div>
@@ -2401,8 +2416,8 @@ export function AgendaCalendar() {
           </button>
         )}
         <aside
-          className={`fixed inset-x-0 bottom-0 z-[60] max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl border border-border/65 bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl md:static md:z-auto md:max-h-none md:translate-y-0 md:overflow-visible md:rounded-[0.875rem] md:pb-0 md:shadow-card md:pointer-events-auto md:visible painel-do-dia-surge xl:absolute xl:bottom-auto xl:left-0 xl:right-auto xl:top-0 xl:max-h-full xl:transition-opacity xl:duration-150 ${
-            painelLargo ? "xl:w-[44rem]" : "xl:w-96"
+          className={`fixed inset-x-0 bottom-0 z-[60] max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl border border-border/65 bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl md:static md:z-auto md:max-h-none md:translate-y-0 md:overflow-visible md:rounded-[0.875rem] md:pb-0 md:shadow-card md:pointer-events-auto md:visible painel-do-dia-surge xl:absolute xl:bottom-auto xl:left-0 xl:right-auto xl:top-0 xl:max-h-full xl:transition-opacity xl:duration-[260ms] ${
+            painelLargo ? "xl:w-[clamp(36rem,50cqw,44rem)]" : "xl:w-96"
           } ${painelNaoCabe ? "xl:overflow-y-auto" : ""} ${
             painelAberto ? "" : painelSaindo ? "xl:opacity-0" : "xl:hidden"
           } ${dayDrawerMotion ? "transition-transform duration-300" : ""} ${
@@ -2490,7 +2505,7 @@ export function AgendaCalendar() {
 
           {(creating || loadingAppointments || selectedAppointments.length > 0) && (
           <div
-            className={`space-y-3 p-3 sm:p-4 ${
+            className={`space-y-3 p-3 sm:p-4 xl:p-3 ${
               cartoesEmDuasColunas
                 ? "xl:grid xl:grid-cols-2 xl:items-start xl:gap-3 xl:space-y-0"
                 : ""
@@ -2518,7 +2533,7 @@ export function AgendaCalendar() {
                 </div>
                 {/* Quem e o quê de um lado, quando do outro. Uma coluna só onde
                     não cabem duas: esticado, cada campo virava uma faixa. */}
-                <div className="grid grid-cols-1 gap-x-6 gap-y-3 @xl:grid-cols-2">
+                <div className="grid grid-cols-1 gap-x-4 gap-y-3 @[30rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
                 <div className="min-w-0 space-y-3">
                 <div className="space-y-1.5">
                   <label
@@ -2589,7 +2604,7 @@ export function AgendaCalendar() {
                     value={form.vehicleId}
                     placeholder={
                       !form.clientId
-                        ? "Selecione um cliente primeiro"
+                        ? "Escolha o cliente primeiro"
                         : selectedClientVehicles.length === 0
                           ? "Cliente sem veículo cadastrado"
                           : "Selecione um veículo"
@@ -2965,6 +2980,7 @@ export function AgendaCalendar() {
           </div>
         </aside>
         </div>
+      </div>
       </div>
         </div>
       ) : (
@@ -3432,14 +3448,50 @@ export function AgendaCalendar() {
           display: block;
           max-width: 100%;
           border-radius: 4px;
-          padding: 1px 6px;
+          padding: 1px 2px 1px 5px;
           font-size: 12px;
           font-weight: 500;
           line-height: 16px;
           white-space: nowrap;
           overflow: hidden;
-          text-overflow: ellipsis;
           border: 1px solid transparent;
+        }
+
+        /* O nome some aos poucos na borda. Com "…" as letras pulavam a cada
+           passo enquanto o calendário encolhia. */
+        .calendar-pill-texto {
+          display: block;
+          overflow: hidden;
+          -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 0.625rem), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 0.625rem), transparent);
+        }
+
+        .calendar-pill-hora {
+          display: inline-block;
+          max-width: 3.5rem;
+          overflow: hidden;
+          vertical-align: bottom;
+          transition: max-width 260ms ease-out, opacity 200ms ease-out;
+        }
+
+        @container (max-width: 40rem) {
+          .calendar-pill-hora {
+            max-width: 0;
+            opacity: 0;
+          }
+        }
+
+        /* Menu lateral aberto numa tela menor: cada letra do nome conta. */
+        @container (max-width: 28rem) {
+          .calendar-appointment-pill {
+            padding-inline: 2px 0;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .calendar-pill-hora {
+            transition: none;
+          }
         }
 
         .status-pill-confirmed {

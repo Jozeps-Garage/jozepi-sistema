@@ -108,7 +108,7 @@ export function ChegadaESaida({
           return (
             <div
               key={lado.id}
-              className={`min-w-0 rounded-lg border bg-card p-2.5 transition-colors ${
+              className={`min-w-0 rounded-lg border bg-card p-2.5 transition-colors xl:p-2 ${
                 ativo ? "border-primary ring-1 ring-primary" : "border-border"
               }`}
             >
@@ -147,7 +147,7 @@ export function ChegadaESaida({
                   aplicar({ ...valor, endDate: data });
                   if (valor.startTime) setEtapa("sai");
                 }}
-                className="mt-1 w-full min-w-0 rounded-md border border-border bg-input px-2 py-2 text-base text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 sm:py-1.5 sm:text-sm"
+                className="mt-1 w-full min-w-0 rounded-md border border-border bg-input px-2 py-2 text-base text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 sm:py-1.5 sm:text-sm xl:px-1.5 xl:text-[0.8125rem] xl:[&::-webkit-calendar-picker-indicator]:ml-0"
               />
             </div>
           );
