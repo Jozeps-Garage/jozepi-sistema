@@ -77,7 +77,7 @@ export function buildReceiptPayload({
   const groups = new Map<string, ReportsReceiptGroup>();
   const receitas = rows
     .filter((row) => row.type === "receita")
-    .sort((a, b) => b.feitoEm.localeCompare(a.feitoEm));
+    .sort((a, b) => b.date.localeCompare(a.date));
 
   for (const row of receitas) {
     const key = row.clientId ?? `sem-cliente-${row.clientName}`;
@@ -98,7 +98,7 @@ export function buildReceiptPayload({
 
     group.rows.push({
       sequentialNumber: row.sequentialNumber,
-      date: formatShortDate(row.feitoEm),
+      date: formatShortDate(row.date),
       linhas: linhasDoComprovante(row),
     });
     group.subtotal += row.amount;
@@ -107,8 +107,8 @@ export function buildReceiptPayload({
   const sortedGroups = [...groups.values()].sort((a, b) =>
     a.clientName.localeCompare(b.clientName, "pt-BR")
   );
-  const ultimo = receitas[0]?.feitoEm;
-  const primeiro = receitas.at(-1)?.feitoEm;
+  const ultimo = receitas[0]?.date;
+  const primeiro = receitas.at(-1)?.date;
 
   return {
     workshop,

@@ -107,7 +107,7 @@ export async function fetchReportsSourceData(
       supabase
         .from("financial_transactions")
         .select(
-          "id, type, description, amount, category, service_order_id, supplier_id, transaction_date, effective_date, due_date, payment_status, sequential_number"
+          "id, type, description, amount, category, service_order_id, supplier_id, transaction_date, effective_date, payment_status, sequential_number"
         )
         .eq("workshop_id", workshopId)
         .order("transaction_date", { ascending: false }),

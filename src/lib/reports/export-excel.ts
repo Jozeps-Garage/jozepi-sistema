@@ -42,8 +42,8 @@ export function montarPlanilha(payload: ReportsListExportPayload) {
         ]),
     [],
     [
+      "Data",
       "Pago em",
-      "Feito em",
       "Nº",
       "Tipo",
       "Cliente ou fornecedor",
@@ -55,7 +55,7 @@ export function montarPlanilha(payload: ReportsListExportPayload) {
       .sort((a, b) => b.date.localeCompare(a.date))
       .map((row) => [
         data(row.date),
-        data(row.feitoEm),
+        row.pagoEm ? data(row.pagoEm) : "",
         formatSequentialNumber(row.type, row.sequentialNumber),
         row.type === "receita" ? "Receita" : "Despesa",
         row.clientName,

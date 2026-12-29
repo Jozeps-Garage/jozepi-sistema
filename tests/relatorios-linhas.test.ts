@@ -32,7 +32,6 @@ function lancamento(mudancas: Partial<LancamentoDoBanco> = {}): LancamentoDoBanc
     supplier_id: null,
     transaction_date: "2026-11-30",
     effective_date: "2026-12-01",
-    due_date: "2026-11-30",
     payment_status: "pago",
     sequential_number: 12,
     ...mudancas,
@@ -72,38 +71,36 @@ const despesa = (mudancas: Partial<LancamentoDoBanco> = {}) =>
     undefined
   );
 
-test("o serviço de novembro pago em dezembro é dinheiro de dezembro", () => {
+test("o serviço de novembro pago em dezembro conta em novembro", () => {
   const row = linha();
-  assert.equal(row.date, "2026-12-01");
-  assert.equal(row.feitoEm, "2026-11-30");
-  assert.equal(row.pago, true);
+  assert.equal(row.date, "2026-11-30");
+  assert.equal(row.pagoEm, "2026-12-01");
   assert.equal(row.amount, 130);
 });
 
-test("sem data de pagamento, vale a do lançamento", () => {
-  assert.equal(linha({ effective_date: null }).date, "2026-11-30");
+test("pago sem data de pagamento vale como pago no dia do serviço", () => {
+  assert.equal(linha({ effective_date: null }).pagoEm, "2026-11-30");
 });
 
-test("a parcela que ainda não venceu fica no dia em que vence, e não paga", () => {
+test("a parcela em aberto fica no dia da compra, e não paga", () => {
   const row = despesa({
     payment_status: "pendente",
     transaction_date: "2026-11-08",
     effective_date: null,
-    due_date: "2027-01-08",
   });
-  assert.equal(row.pago, false);
-  assert.equal(row.date, "2027-01-08");
+  assert.equal(row.pagoEm, null);
+  assert.equal(row.date, "2026-11-08");
 });
 
 test("na receita de OS, quem diz se foi pago é a OS", () => {
-  assert.equal(linha({}, atendimento({ paymentStatus: "pendente" })).pago, false);
-  assert.equal(linha({}, atendimento({ paymentStatus: "parcial" })).pago, false);
-  assert.equal(linha({ payment_status: "pendente" }).pago, true);
+  assert.equal(linha({}, atendimento({ paymentStatus: "pendente" })).pagoEm, null);
+  assert.equal(linha({}, atendimento({ paymentStatus: "parcial" })).pagoEm, null);
+  assert.equal(linha({ payment_status: "pendente" }).pagoEm, "2026-12-01");
 });
 
 test("OS que não está mais finalizada não conta como dinheiro recebido", () => {
   const row = montarLinha(lancamento(), undefined, "");
-  assert.equal(row?.pago, false);
+  assert.equal(row?.pagoEm, null);
   assert.equal(row?.clientName, "Avulso");
 });
 
@@ -149,7 +146,6 @@ test("o comprovante fecha: serviços mais desconto dão o total", () => {
     { texto: "Desconto", valor: -30 },
   ]);
   assert.equal(grandTotal, 100);
-  // O cliente quer o dia do serviço, não o dia em que o Pix caiu.
   assert.equal(datas, "30/11/2026");
   assert.equal(referenteA, "Tobias");
 });
@@ -157,14 +153,14 @@ test("o comprovante fecha: serviços mais desconto dão o total", () => {
 test("na planilha, valor e data são números, e a coluna soma o lucro", () => {
   const sheet = montarPlanilha(
     buildListExportPayload({
-      rows: [linha(), despesa({ amount: 100, effective_date: "2026-12-10" })],
+      rows: [linha(), despesa({ amount: 100, transaction_date: "2026-12-10" })],
       workshop: OFICINA,
       periodLabel: "01/12/2026 a 31/12/2026",
       clientLabel: null,
     })
   );
   const celulas = Object.entries(sheet).filter(([id]) => /^[A-Z]+\d+$/.test(id));
-  const cabecalho = celulas.find(([, c]) => c.v === "Pago em")![0];
+  const cabecalho = celulas.find(([, c]) => c.v === "Data")![0];
   const primeira = Number(cabecalho.slice(1)) + 1;
 
   assert.equal(sheet[`A${primeira}`].t, "n");

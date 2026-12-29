@@ -107,8 +107,8 @@ export function ReportsPage() {
       ),
     [source, range, clientId]
   );
-  const pagas = useMemo(() => doPeriodo.filter((row) => row.pago), [doPeriodo]);
-  const naoPagas = doPeriodo.filter((row) => !row.pago);
+  const pagas = useMemo(() => doPeriodo.filter((row) => row.pagoEm), [doPeriodo]);
+  const naoPagas = doPeriodo.filter((row) => !row.pagoEm);
   const pendencias = [emAberto(naoPagas, "receita"), emAberto(naoPagas, "despesa")]
     .filter(Boolean)
     .join(" e ");
@@ -175,7 +175,7 @@ export function ReportsPage() {
     <>
       <Header
         title="Relatórios"
-        description={`${periodo}, pelo dia do pagamento`}
+        description={`${periodo}, pelo dia do serviço`}
         actions={
           <>
             {cliente ? (

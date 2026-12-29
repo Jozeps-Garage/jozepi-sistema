@@ -159,7 +159,7 @@ export async function exportListToPdf(payload: ReportsListExportPayload) {
     workshop: payload.workshop,
     logo,
     documentTitle: "Relatório de receitas e despesas",
-    rightLines: [payload.periodLabel, "Pelo dia do pagamento"],
+    rightLines: [payload.periodLabel, "Pelo dia do serviço"],
   });
 
   const { resumo } = payload;
@@ -185,13 +185,13 @@ export async function exportListToPdf(payload: ReportsListExportPayload) {
   const secoes = [
     {
       titulo: "Receitas",
-      colunas: ["Pago em", "Nº", "Cliente", "Serviço", "Valor"],
+      colunas: ["Data", "Nº", "Cliente", "Serviço", "Valor"],
       linhas: payload.receitas.map((row) => [row.clientName, row.description]),
       rows: payload.receitas,
     },
     {
       titulo: "Despesas",
-      colunas: ["Pago em", "Nº", "Descrição", "Fornecedor", "Valor"],
+      colunas: ["Data", "Nº", "Descrição", "Fornecedor", "Valor"],
       linhas: payload.despesas.map((row) => [row.description, row.clientName]),
       rows: payload.despesas,
     },

@@ -28,14 +28,10 @@ export type ReportTransactionType = "receita" | "despesa";
 export interface ReportTransactionRow {
   id: string;
   type: ReportTransactionType;
-  /**
-   * Dia em que o dinheiro entrou ou saiu, o mesmo que o Financeiro usa. No que
-   * ainda não foi pago, o dia em que vence.
-   */
+  /** Dia do serviço ou da compra: é por ele que o relatório conta. */
   date: string;
-  /** Dia do serviço ou da compra: é o que vai no comprovante do cliente. */
-  feitoEm: string;
-  pago: boolean;
+  /** Dia em que o dinheiro entrou ou saiu. Nulo: ainda não foi pago. */
+  pagoEm: string | null;
   clientId: string | null;
   /** O cliente na receita, o fornecedor na despesa. Vazio: despesa sem um. */
   clientName: string;

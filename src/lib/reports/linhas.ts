@@ -16,7 +16,6 @@ export interface LancamentoDoBanco {
   supplier_id: string | null;
   transaction_date: string;
   effective_date: string | null;
-  due_date: string | null;
   payment_status: string | null;
   sequential_number: number | null;
 }
@@ -33,9 +32,9 @@ export interface AtendimentoDaOS {
  * Um lançamento do banco virando linha do relatório. Nulo: cancelado, que não é
  * dinheiro nenhum.
  *
- * A data é a do pagamento, como no Financeiro. Pela do lançamento, as duas
- * telas davam números diferentes para o mesmo mês: o serviço de 30/11 pago em
- * 01/12 era novembro aqui e dezembro lá.
+ * O relatório conta pelo dia do serviço, e o Financeiro pelo dia do pagamento:
+ * o serviço de 30/11 pago em 01/12 é novembro aqui e dezembro lá. É de
+ * propósito, escolha do dono da oficina; não igualar as duas telas.
  */
 export function montarLinha(
   lancamento: LancamentoDoBanco,
@@ -53,18 +52,14 @@ export function montarLinha(
       : lancamento.payment_status;
   if (status === "cancelado") return null;
 
-  const pago = isPaidCashStatus(status);
   const items = receita ? atendimento?.items ?? [] : [];
   const category = lancamento.category ?? "Outros";
 
   return {
     id: lancamento.id,
     type: lancamento.type,
-    date: pago
-      ? cashDate(lancamento)
-      : lancamento.due_date || lancamento.transaction_date,
-    feitoEm: lancamento.transaction_date,
-    pago,
+    date: lancamento.transaction_date,
+    pagoEm: isPaidCashStatus(status) ? cashDate(lancamento) : null,
     clientId: receita ? atendimento?.clientId ?? null : null,
     clientName: receita ? atendimento?.clientName ?? "Avulso" : fornecedor,
     description: receita

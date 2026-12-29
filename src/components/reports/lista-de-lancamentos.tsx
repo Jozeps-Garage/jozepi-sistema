@@ -39,9 +39,7 @@ function comparar(a: ReportTransactionRow, b: ReportTransactionRow, coluna: Colu
   if (coluna === "numero") return numero;
   if (coluna === "nome") return nomeDaLinha(a).localeCompare(nomeDaLinha(b), "pt-BR");
   if (coluna === "valor") return a.amount - b.amount;
-  return (
-    a.date.localeCompare(b.date) || a.feitoEm.localeCompare(b.feitoEm) || numero
-  );
+  return a.date.localeCompare(b.date) || numero;
 }
 
 function Titulo({
@@ -116,7 +114,7 @@ export function ListaDeLancamentos({
           formatSequentialNumber(row.type, row.sequentialNumber),
           valorParaBusca(row.amount),
           dataParaBusca(row.date),
-          row.feitoEm !== row.date ? dataParaBusca(row.feitoEm) : null,
+          row.pagoEm !== row.date ? dataParaBusca(row.pagoEm) : null,
         ],
         busca
       )
@@ -237,7 +235,7 @@ export function ListaDeLancamentos({
               )}
             >
               <Titulo coluna="data" ordem={ordem} onOrdenar={ordenar}>
-                Pago em
+                Data
               </Titulo>
               <Titulo coluna="numero" ordem={ordem} onOrdenar={ordenar}>
                 Nº
@@ -256,8 +254,8 @@ export function ListaDeLancamentos({
               const marcada = ids.has(row.id);
               const detalhe = [
                 receita ? row.description : row.clientName,
-                row.feitoEm !== row.date
-                  ? `${receita ? "feito" : "lançada"} em ${formatShortDate(row.feitoEm)}`
+                row.pagoEm && row.pagoEm !== row.date
+                  ? `${receita ? "pago" : "paga"} em ${formatShortDate(row.pagoEm)}`
                   : null,
               ]
                 .filter(Boolean)
