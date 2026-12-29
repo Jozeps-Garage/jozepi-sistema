@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowsDownUp, CaretDown } from "@phosphor-icons/react";
+import { CaretDown } from "@phosphor-icons/react";
 import { NOME_DO_TIPO } from "@/components/products/campos";
+import { BotaoDeOrdem } from "@/components/ui/botao-de-ordem";
 import { CampoDeBusca } from "@/components/ui/campo-de-busca";
 import {
   ORDENS_DE_PRODUTOS,
@@ -24,11 +25,6 @@ const GRUPOS: { id: StockKind; nome: string }[] = [
   { id: "patrimonio", nome: "Patrimônio" },
 ];
 
-function proximaOrdem(atual: OrdemDeProdutos): OrdemDeProdutos {
-  const posicao = ORDENS_DE_PRODUTOS.findIndex((ordem) => ordem.id === atual);
-  return ORDENS_DE_PRODUTOS[(posicao + 1) % ORDENS_DE_PRODUTOS.length].id;
-}
-
 /**
  * O que está na prateleira: nome, preço e o dia em que entrou, e mais nada.
  * Quantidade, tamanho e fornecedor estão a um toque, dentro do produto.
@@ -48,7 +44,6 @@ export function ProductList({
   const [ordem, setOrdem] = useState<OrdemDeProdutos>("nome");
   const [verAcabados, setVerAcabados] = useState(false);
 
-  const nomeDaOrdem = ORDENS_DE_PRODUTOS.find((item) => item.id === ordem)!.nome;
   const achados = ordenarProdutos(
     linhas.filter((linha) =>
       combinaComBusca(
@@ -166,21 +161,12 @@ export function ProductList({
           achados={achados.length}
           total={linhas.length}
           aoLado={
-            <button
-              type="button"
-              onClick={() => setOrdem(proximaOrdem)}
-              title="Trocar a ordem da lista"
-              aria-label={`Ordem da lista: ${nomeDaOrdem}. Trocar`}
-              className="flex h-11 w-[7.25rem] shrink-0 items-center gap-2 rounded-lg border border-border/80 bg-card px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:h-10"
-            >
-              <ArrowsDownUp
-                size={16}
-                weight="light"
-                className="shrink-0 text-muted"
-                aria-hidden
-              />
-              {nomeDaOrdem}
-            </button>
+            <BotaoDeOrdem
+              ordens={ORDENS_DE_PRODUTOS}
+              ordem={ordem}
+              onChange={setOrdem}
+              className="w-[7.25rem]"
+            />
           }
         />
       </div>

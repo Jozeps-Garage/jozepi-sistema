@@ -7,11 +7,6 @@ export const ORDENS_DE_CLIENTES = [
 
 export type OrdemDeClientes = (typeof ORDENS_DE_CLIENTES)[number]["id"];
 
-export function proximaOrdem(atual: OrdemDeClientes): OrdemDeClientes {
-  const posicao = ORDENS_DE_CLIENTES.findIndex((ordem) => ordem.id === atual);
-  return ORDENS_DE_CLIENTES[(posicao + 1) % ORDENS_DE_CLIENTES.length].id;
-}
-
 /**
  * Nome vai de A a Z; as datas, da mais nova para a mais antiga, com quem não
  * tem data no fim. Empate cai no nome, para a lista não embaralhar sozinha.

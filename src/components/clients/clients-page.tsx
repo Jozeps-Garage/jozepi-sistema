@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowsDownUp,
   CalendarPlus,
   PencilSimple,
   Plus,
@@ -13,6 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import { fetchOwnWorkshop } from "@/lib/supabase/current-profile";
 import { Header } from "@/components/layout/header";
 import { Button } from "@/components/ui/button";
+import { BotaoDeOrdem } from "@/components/ui/botao-de-ordem";
 import { CampoDeBusca } from "@/components/ui/campo-de-busca";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ClientFormModal } from "@/components/clients/client-form-modal";
@@ -31,7 +31,6 @@ import { useAoRegistrarRapido } from "@/lib/utils/registro-rapido";
 import {
   ORDENS_DE_CLIENTES,
   ordenarClientes,
-  proximaOrdem,
   type OrdemDeClientes,
 } from "@/lib/clients/ordem";
 import { syncVehicles } from "@/lib/clients/sync-vehicles";
@@ -193,7 +192,6 @@ export function ClientsPage() {
     );
   });
   const filteredClients = ordenarClientes(achados, ordem, lastServiceByClient);
-  const nomeDaOrdem = ORDENS_DE_CLIENTES.find((item) => item.id === ordem)?.nome;
   const clienteDaFicha = clients.find((client) => client.id === fichaId) ?? null;
 
   function openCreateModal() {
@@ -479,23 +477,12 @@ export function ClientsPage() {
             achados={filteredClients.length}
             total={clients.length}
             aoLado={
-              // Largura fixa: trocando o nome da ordem, o botão não anda de
-              // baixo do dedo de quem está apertando de novo.
-              <button
-                type="button"
-                onClick={() => setOrdem(proximaOrdem)}
-                title="Trocar a ordem da lista"
-                aria-label={`Ordem da lista: ${nomeDaOrdem}. Trocar`}
-                className="flex h-11 w-[9.25rem] shrink-0 items-center gap-2 rounded-lg border border-border/80 bg-card px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:h-10"
-              >
-                <ArrowsDownUp
-                  size={16}
-                  weight={CLIENT_ICON_WEIGHT}
-                  className="shrink-0 text-muted"
-                  aria-hidden
-                />
-                {nomeDaOrdem}
-              </button>
+              <BotaoDeOrdem
+                ordens={ORDENS_DE_CLIENTES}
+                ordem={ordem}
+                onChange={setOrdem}
+                className="w-[9.25rem]"
+              />
             }
           />
         </div>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ordenarClientes, proximaOrdem } from "@/lib/clients/ordem";
+import { ORDENS_DE_CLIENTES, ordenarClientes } from "@/lib/clients/ordem";
+import { proximaOrdem } from "@/lib/utils/ordem";
 
 const clientes = [
   { id: "1", name: "Vinicius", created_at: "2026-07-03T12:00:00+00:00" },
@@ -34,7 +35,7 @@ test("ordenar não mexe na lista original", () => {
 });
 
 test("o botão passa pelas três ordens e volta ao nome", () => {
-  assert.equal(proximaOrdem("nome"), "servico");
-  assert.equal(proximaOrdem("servico"), "desde");
-  assert.equal(proximaOrdem("desde"), "nome");
+  assert.equal(proximaOrdem(ORDENS_DE_CLIENTES, "nome"), "servico");
+  assert.equal(proximaOrdem(ORDENS_DE_CLIENTES, "servico"), "desde");
+  assert.equal(proximaOrdem(ORDENS_DE_CLIENTES, "desde"), "nome");
 });
