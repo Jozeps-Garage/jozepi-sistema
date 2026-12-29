@@ -59,8 +59,7 @@ function applyOverflowLock() {
 /**
  * Quem precisa sumir enquanto há um diálogo aberto.
  *
- * O botão flutuante é o caso: as folhas são de vidro translúcido, então ele
- * aparecia **através** do painel, pousado em cima dos campos do formulário.
+ * O botão flutuante é o caso: ele pousava em cima dos campos do formulário.
  * A contagem de travas já sabe quando há algo aberto; só faltava contar.
  */
 const ouvintesDaTrava = new Set<(travado: boolean) => void>();

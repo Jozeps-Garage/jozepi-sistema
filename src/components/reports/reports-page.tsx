@@ -32,6 +32,7 @@ import { fetchOwnWorkshop } from "@/lib/supabase/current-profile";
 import { DEFAULT_TIME_ZONE, wallClockInTimeZone } from "@/lib/timezone";
 import { cn } from "@/lib/utils/cn";
 import { formatCurrency } from "@/lib/utils/format";
+import { useAoRegistrarRapido } from "@/lib/utils/registro-rapido";
 
 const TODOS = "todos";
 
@@ -83,6 +84,8 @@ export function ReportsPage() {
   useEffect(() => {
     void Promise.resolve().then(loadData);
   }, [loadData]);
+
+  useAoRegistrarRapido(loadData);
 
   const timeZone = source?.workshop.timezone ?? DEFAULT_TIME_ZONE;
   const range = useMemo(

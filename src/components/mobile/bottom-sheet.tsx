@@ -68,7 +68,7 @@ export function BottomSheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="sheet-panel glass-panel relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl border-t border-white/50 shadow-2xl"
+        className="sheet-panel relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl bg-card shadow-2xl"
       >
         <div className="flex justify-center pt-3">
           <span className="h-1.5 w-11 rounded-full bg-muted/30" />

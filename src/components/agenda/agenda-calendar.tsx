@@ -47,6 +47,7 @@ import type { RascunhoDitado } from "@/lib/agenda/rascunho-do-ditado";
 import { assertMutationRows } from "@/lib/supabase/mutations";
 import { formatCurrency } from "@/lib/utils/format";
 import { formatMoneyInput } from "@/lib/utils/money";
+import { useAoRegistrarRapido } from "@/lib/utils/registro-rapido";
 import {
   DEFAULT_TIME_ZONE,
   resolveTimeZone,
@@ -995,6 +996,8 @@ export function AgendaCalendar() {
     void Promise.resolve().then(loadAgendaData);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useAoRegistrarRapido(loadAgendaData);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => setDayDrawerMotion(true));
@@ -3236,7 +3239,7 @@ export function AgendaCalendar() {
                     emptyText={
                       loadingServices
                         ? "Carregando serviços..."
-                        : "Nenhum serviço ainda. Selecione coatings, stages ou serviços."
+                        : "Nenhum serviço ainda."
                     }
                   />
 

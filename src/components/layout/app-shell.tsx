@@ -44,7 +44,13 @@ export function AppShell({
   // de início — os 96px fixos de antes ficavam curtos e ela cobria o fim de
   // toda página.
   return (
-    <div className="min-h-dvh bg-background">
+    <div
+      className="min-h-dvh bg-background"
+      // O botão "+" anda pela tela, mas não por cima do menu.
+      style={
+        { "--menu-lateral": expanded ? "16rem" : "5rem" } as React.CSSProperties
+      }
+    >
       <Sidebar
         expanded={expanded}
         onToggle={toggleSidebar}

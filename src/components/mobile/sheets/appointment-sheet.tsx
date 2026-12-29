@@ -52,6 +52,9 @@ function minutesToTime(total: number) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+/** Em que pé está a leitura dos clientes e serviços. */
+export type LeituraDasListas = "lendo" | "pronto" | "falhou";
+
 interface AppointmentSheetProps {
   open: boolean;
   onClose: () => void;
@@ -59,9 +62,10 @@ interface AppointmentSheetProps {
   workshopId: string;
   clients: Client[];
   services: AgendaService[];
+  leitura: LeituraDasListas;
+  onReler: () => void;
   onServiceCreated: (service: AgendaService) => void;
   onDone: (tone: "success" | "error", message: string) => void;
-  onCreated?: () => void;
 }
 
 export function AppointmentSheet({
@@ -71,9 +75,10 @@ export function AppointmentSheet({
   workshopId,
   clients,
   services,
+  leitura,
+  onReler,
   onServiceCreated,
   onDone,
-  onCreated,
 }: AppointmentSheetProps) {
   const [clientId, setClientId] = useState("");
   const [vehicleId, setVehicleId] = useState("");
@@ -166,6 +171,7 @@ export function AppointmentSheet({
     setDate(todayKey());
     setEndDate(todayKey());
     setStartTime("08:00");
+    setEndTime("09:00");
     setAmount("");
     setNotes("");
     setError(null);
@@ -277,7 +283,6 @@ export function AppointmentSheet({
         if (itemsError) throw new Error(itemsError.message);
       }
 
-      onCreated?.();
       onDone("success", "Agendamento criado!");
       reset();
       onClose();
@@ -298,10 +303,32 @@ export function AppointmentSheet({
         description="Cliente, serviços e horário"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
+          {leitura === "falhou" && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-xl bg-warning/10 px-3 py-2.5 text-sm text-warning"
+            >
+              <span>Não consegui carregar os clientes e serviços.</span>
+              <button
+                type="button"
+                onClick={onReler}
+                className="min-h-11 shrink-0 font-semibold underline underline-offset-2"
+              >
+                Tentar de novo
+              </button>
+            </div>
+          )}
           <div className="space-y-1.5">
             <span className="label-caps">Cliente e veículo</span>
             <ClientPicker
               clients={clients}
+              textoVazio={
+                leitura === "lendo"
+                  ? "Carregando os clientes..."
+                  : leitura === "falhou"
+                    ? "Lista de clientes não carregada."
+                    : undefined
+              }
               clientId={clientId}
               onSelectClient={(client) => {
                 setClientId(client.id);

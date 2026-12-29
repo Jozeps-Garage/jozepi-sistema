@@ -11,6 +11,8 @@ interface ClientPickerProps {
   clientId: string;
   onSelectClient: (client: Client) => void;
   onClear: () => void;
+  /** O que dizer com a lista vazia; sem isto, que não há cliente cadastrado. */
+  textoVazio?: string;
   /** Se definido, mostra a escolha de veículo do cliente selecionado. */
   vehicleId?: string;
   onSelectVehicle?: (vehicle: Vehicle) => void;
@@ -21,6 +23,7 @@ export function ClientPicker({
   clientId,
   onSelectClient,
   onClear,
+  textoVazio = "Nenhum cliente cadastrado ainda.",
   vehicleId,
   onSelectVehicle,
 }: ClientPickerProps) {
@@ -114,14 +117,14 @@ export function ClientPicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Buscar cliente por nome ou telefone"
-          className="w-full bg-input py-2.5 pl-10 pr-3 text-sm text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-accent/20"
+          className="w-full bg-input py-2.5 pl-10 pr-3 text-base text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-accent/20 sm:text-sm"
         />
       </div>
       <div className="max-h-44 space-y-0.5 overflow-y-auto p-1.5">
         {results.length === 0 ? (
           <p className="px-3 py-3 text-sm text-muted">
             {clients.length === 0
-              ? "Nenhum cliente cadastrado ainda."
+              ? textoVazio
               : "Nenhum cliente encontrado."}
           </p>
         ) : (

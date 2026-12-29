@@ -27,6 +27,7 @@ import {
 import { combinaComBusca, dataParaBusca } from "@/lib/utils/busca";
 import { formatDate, formatPhone, getWhatsAppUrl, normalizeOptionalPhone } from "@/lib/utils/format";
 import { onlyDocumentDigits } from "@/lib/utils/document";
+import { useAoRegistrarRapido } from "@/lib/utils/registro-rapido";
 import {
   ORDENS_DE_CLIENTES,
   ordenarClientes,
@@ -159,6 +160,8 @@ export function ClientsPage() {
   useEffect(() => {
     void Promise.resolve().then(loadClients);
   }, [loadClients]);
+
+  useAoRegistrarRapido(loadClients);
 
   const totalVehicles = clients.reduce(
     (total, client) => total + (client.vehicles?.length ?? 0),

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BottomSheet } from "@/components/mobile/bottom-sheet";
 import { createClientWithVehicles } from "@/lib/agenda/mutations";
-import { emptyVehicle, type Client } from "@/types/client";
+import { emptyVehicle } from "@/types/client";
 import { normalizeOptionalPhone } from "@/lib/utils/format";
 import { maskPhone } from "@/lib/utils/masks";
 
@@ -17,7 +17,6 @@ interface ClientSheetProps {
   supabase: SupabaseClient;
   workshopId: string;
   onDone: (tone: "success" | "error", message: string) => void;
-  onCreated?: (client: Client) => void;
 }
 
 export function ClientSheet({
@@ -26,7 +25,6 @@ export function ClientSheet({
   supabase,
   workshopId,
   onDone,
-  onCreated,
 }: ClientSheetProps) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -83,7 +81,7 @@ export function ClientSheet({
     setSaving(true);
     setError(null);
     try {
-      const client = await createClientWithVehicles(supabase, workshopId, {
+      await createClientWithVehicles(supabase, workshopId, {
         name,
         phone,
         document: "",
@@ -91,7 +89,6 @@ export function ClientSheet({
         notes,
         vehicles,
       });
-      onCreated?.(client);
       onDone("success", "Cliente cadastrado!");
       reset();
       onClose();

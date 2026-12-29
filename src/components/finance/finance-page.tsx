@@ -84,6 +84,7 @@ import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
 import { fetchOwnWorkshop } from "@/lib/supabase/current-profile";
 import { formatCurrency } from "@/lib/utils/format";
+import { useAoRegistrarRapido } from "@/lib/utils/registro-rapido";
 import {
   defaultAccountId,
   loadFinancialAccounts,
@@ -5139,6 +5140,8 @@ export function FinancePage() {
   useEffect(() => {
     void Promise.resolve().then(loadFinanceData);
   }, [loadFinanceData]);
+
+  useAoRegistrarRapido(loadFinanceData);
 
   useEffect(() => {
     if (suppliers.length === 0) return;

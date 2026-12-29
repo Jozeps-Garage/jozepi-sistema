@@ -130,7 +130,7 @@ export function SelectedCatalogItems({
   onRemove,
   onSelect,
   onChangePrice,
-  emptyText = "Nenhum item ainda. Selecione coatings, stages ou serviços.",
+  emptyText = "Nenhum serviço ainda.",
   label = "Itens",
 }: SelectedCatalogItemsProps) {
   return (
@@ -445,8 +445,8 @@ export function ServiceCatalogDialog({
               ref={buscaRef}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar coating, stage ou serviço..."
-              className="w-full rounded-md border border-border bg-input py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+              placeholder="Buscar serviço ou coating..."
+              className="w-full rounded-md border border-border bg-input py-2 pl-9 pr-3 text-base text-foreground placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 sm:text-sm"
             />
           </div>
         </div>
