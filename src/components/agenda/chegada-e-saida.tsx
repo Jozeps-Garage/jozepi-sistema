@@ -93,6 +93,7 @@ export function ChegadaESaida({
     };
   });
   const nenhumLivre = horarios.every((item) => item.bloqueado);
+  const temOcupada = horarios.some((item) => item.nota.includes("/"));
 
   const lados = [
     { id: "chega" as const, nome: "Chega", data: valor.date, hora: valor.startTime },
@@ -197,7 +198,7 @@ export function ChegadaESaida({
             disabled={bloqueado}
             onClick={() => escolherHora(hora)}
             aria-pressed={marcado}
-            className={`flex min-h-10 min-w-0 flex-col items-center justify-center rounded-lg border text-sm font-medium leading-tight tabular-nums transition-colors ${
+            className={`flex min-h-10 min-w-0 flex-col xl:min-h-9 items-center justify-center rounded-lg border text-sm font-medium leading-tight tabular-nums transition-colors ${
               marcado
                 ? "border-primary bg-primary text-white"
                 : bloqueado
@@ -211,16 +212,18 @@ export function ChegadaESaida({
         ))}
       </div>
 
-      <p className="text-xs text-muted">
+      <p className="text-xs text-muted empty:hidden">
         {nenhumLivre
           ? escolhendoSaida
             ? "Não há vaga para o carro ficar até esse dia."
             : "Esse dia está lotado."
           : escolhendoSaida
             ? valor.endDate === valor.date
-              ? "Se o carro dormir na loja, escolha o outro dia em Sai."
+              ? "Vai dormir na loja? Troque o dia em Sai."
               : ""
-            : `O número pequeno são as vagas já ocupadas, de ${capacidade}.`}
+            : temOcupada
+              ? `Embaixo da hora, as vagas ocupadas de ${capacidade}.`
+              : ""}
       </p>
     </div>
   );

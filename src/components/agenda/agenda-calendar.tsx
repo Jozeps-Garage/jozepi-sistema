@@ -169,6 +169,11 @@ function horaCurta(hora: string) {
   return `${Number(h)}h${m === "00" ? "" : m}`;
 }
 
+/** Quanto o painel do dia leva para abrir e fechar no computador. */
+const PAINEL_MS = 300;
+/** Acima disso os cartões do dia não cabem em pé ao lado do calendário. */
+const CARTOES_EM_UMA_COLUNA = 3;
+
 const TELA_DE_CELULAR = "(max-width: 767px)";
 
 function assinarLargura(avisar: () => void) {
@@ -758,6 +763,14 @@ export function AgendaCalendar() {
   );
   const [dayDrawerOpen, setDayDrawerOpen] = useState(false);
   const [dayDrawerMotion, setDayDrawerMotion] = useState(false);
+  // No computador o painel fecha deslizando: o conteúdo só sai da tela depois.
+  const [painelSaindo, setPainelSaindo] = useState(false);
+  const [painelNaoCabe, setPainelNaoCabe] = useState(false);
+  const ladoDoPainelRef = useRef<HTMLDivElement>(null);
+  const conteudoDoPainelRef = useRef<HTMLDivElement>(null);
+  // Aberto só para agendar, o painel se recolhe sozinho no fim. Aberto para
+  // ver um dia, fica como estava.
+  const recolherDepoisRef = useRef(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [services, setServices] = useState<AgendaService[]>([]);
@@ -1008,6 +1021,21 @@ export function AgendaCalendar() {
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
+  // O painel tem no máximo a altura do calendário. A rolagem dentro dele só
+  // liga quando o conteúdo passa disso: ligada sempre, ela cortava os menus
+  // que abrem para fora do cartão.
+  useEffect(() => {
+    const lado = ladoDoPainelRef.current;
+    const conteudo = conteudoDoPainelRef.current;
+    if (!lado || !conteudo) return;
+    const observador = new ResizeObserver(() =>
+      setPainelNaoCabe(conteudo.offsetHeight + 2 > lado.clientHeight)
+    );
+    observador.observe(lado);
+    observador.observe(conteudo);
+    return () => observador.disconnect();
+  }, [activeAgendaTab]);
+
   useEffect(() => {
     const intervalId = window.setInterval(() => {
       const realNow = new Date();
@@ -1200,6 +1228,11 @@ export function AgendaCalendar() {
       });
   })();
   const timelineMarkers = ["07h", "09h", "11h", "13h", "15h", "17h", "19h"];
+  const agendandoNoPainel = creating && !formFromServiceList;
+  const painelAberto = dayDrawerOpen || agendandoNoPainel;
+  const cartoesEmDuasColunas =
+    !agendandoNoPainel && selectedAppointments.length > CARTOES_EM_UMA_COLUNA;
+  const painelLargo = agendandoNoPainel || cartoesEmDuasColunas;
   const resumoDoDia =
     selectedAppointments.length === 0
       ? "Nenhum agendamento"
@@ -1307,6 +1340,19 @@ export function AgendaCalendar() {
     setOpenSelectId(null);
     setNotesPanelOpen(false);
     setNotesDraft("");
+  }
+
+  function fecharPainelDoDia() {
+    recolherDepoisRef.current = false;
+    setDayDrawerOpen(false);
+    setPainelSaindo(true);
+    window.setTimeout(() => setPainelSaindo(false), PAINEL_MS);
+  }
+
+  function agendarPeloCalendario() {
+    recolherDepoisRef.current = true;
+    setDayDrawerOpen(true);
+    openCreateForm();
   }
 
   function openCreateForm() {
@@ -1592,6 +1638,7 @@ export function AgendaCalendar() {
       setCreating(false);
       setFormClosing(false);
       setFormFromServiceList(false);
+      if (recolherDepoisRef.current) fecharPainelDoDia();
     }, 220);
   }
 
@@ -1602,11 +1649,11 @@ export function AgendaCalendar() {
     setCurrentMonth(startOfMonth(nextDate));
   }
 
-  function selectCalendarDate(day: Date) {
+  function selectCalendarDate(day: Date, abrirPainel = true) {
     const key = dateKey(day);
     setFocusedAppointmentId(null);
     setSelectedDate(day);
-    setDayDrawerOpen(true);
+    if (abrirPainel) setDayDrawerOpen(true);
 
     if (creating) {
       setForm((prev) => ({
@@ -2129,11 +2176,32 @@ export function AgendaCalendar() {
           onPreencher={preencherPeloDitado}
         />
 
-      <div className="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <section className="self-start overflow-hidden rounded-[0.875rem] border border-border/65 bg-card shadow-card">
+      {/* Tela larga: calendário e painel do dia lado a lado. Fechado, o painel
+          é uma tira no canto; ao abrir, a coluna dele cresce e a do calendário
+          encolhe junto. O painel nunca passa da altura do calendário: quando
+          precisa de espaço, fica mais largo. A margem com o mesmo tanto de
+          espaço por dentro deixa a sombra dos cartões fora do corte. */}
+      <div
+        className={`mt-4 grid grid-cols-1 items-start gap-4 xl:-mx-4 xl:items-stretch xl:overflow-x-clip xl:px-4 xl:transition-[grid-template-columns] xl:duration-300 xl:ease-out motion-reduce:transition-none ${
+          !painelAberto
+            ? "xl:grid-cols-[minmax(0,1fr)_3.5rem]"
+            : painelLargo
+              ? "xl:grid-cols-[minmax(0,1fr)_44rem]"
+              : "xl:grid-cols-[minmax(0,1fr)_24rem]"
+        }`}
+      >
+        <section className="@container self-start overflow-hidden rounded-[0.875rem] border border-border/65 bg-card shadow-card">
           <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3 sm:px-5">
             <h2 className="min-w-0 text-base font-semibold text-foreground first-letter:uppercase sm:text-lg">
-              {formatMonthTitle(currentMonth)}
+              {/* Com o menu aberto e o painel largo ao lado, o nome inteiro
+                  quebrava em três linhas. */}
+              <span className="hidden @[20rem]:inline">
+                {formatMonthTitle(currentMonth)}
+              </span>
+              <span className="whitespace-nowrap @[20rem]:hidden">
+                {formatMonthTitle(currentMonth).slice(0, 3)}{" "}
+                {currentMonth.getFullYear()}
+              </span>
             </h2>
 
             <div className="flex shrink-0 items-center gap-1.5">
@@ -2149,9 +2217,11 @@ export function AgendaCalendar() {
                 type="button"
                 onClick={() => {
                   setCurrentMonth(startOfMonth(now));
-                  selectCalendarDate(now);
+                  // No computador "Hoje" só leva até o dia; o painel fica
+                  // como estava.
+                  selectCalendarDate(now, telaDeCelular);
                 }}
-                className="h-10 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40"
+                className="hidden @2xs:block h-10 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40"
               >
                 Hoje
               </button>
@@ -2163,16 +2233,27 @@ export function AgendaCalendar() {
               >
                 <CaretRight size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
               </button>
+              {!painelAberto && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="ml-2 hidden min-h-10 px-3 py-2 text-sm xl:inline-flex"
+                  onClick={agendarPeloCalendario}
+                >
+                  <Plus size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
+                  Novo agendamento
+                </Button>
+              )}
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 px-2 pt-2.5 text-center text-xs font-medium text-muted sm:px-3 sm:text-left">
+          <div className="grid grid-cols-7 gap-1 px-2 pt-2.5 text-center text-xs font-medium text-muted @xl:px-3 @xl:text-left">
             {weekdays.map((weekday) => (
-              <span key={weekday} className="sm:pl-2.5">{weekday}</span>
+              <span key={weekday} className="@xl:pl-2.5">{weekday}</span>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1 p-2 sm:p-3">
+          <div className="grid grid-cols-7 gap-1 p-2 @xl:p-3 xl:py-3">
             {calendarDays.map((day, index) => {
               const key = dateKey(day);
               const dayAppointments = (appointmentsByDate[key] ?? []).sort((a, b) =>
@@ -2192,31 +2273,33 @@ export function AgendaCalendar() {
                   key={key}
                   onClick={() => selectCalendarDate(day)}
                   style={index === 0 ? { gridColumnStart: day.getDay() + 1 } : undefined}
-                  className={`flex min-h-13 min-w-0 flex-col items-center rounded-lg border p-1 text-left transition-colors sm:min-h-[5.5rem] sm:items-stretch sm:p-1.5 ${
+                  className={`flex min-h-13 min-w-0 flex-col items-center rounded-lg border p-1 text-left transition-colors @xl:max-xl:min-h-[5.5rem] @xl:items-stretch @xl:p-1.5 xl:min-h-[6.5rem] ${
                     isSelected
                       ? "border-primary/50 bg-primary/5"
                       : "border-transparent hover:border-border hover:bg-background"
                   }`}
                 >
-                  {/* No celular a quantidade vai embaixo do número: lado a lado
+                  {/* Quem manda é a largura do calendário, não a da tela: ele
+                      encolhe quando o painel abre. Estreito, a quantidade no
+                      lugar dos nomes, embaixo do número: lado a lado
                       "4" e "5" se liam como 45. */}
-                  <div className="flex flex-col items-center gap-0.5 sm:items-start">
+                  <div className="flex flex-col items-center gap-0.5 @xl:items-start">
                     <span
-                      className={`flex h-6 w-6 items-center justify-center rounded-full text-sm font-semibold sm:text-xs ${
+                      className={`flex h-6 w-6 items-center justify-center rounded-full text-sm font-semibold @xl:text-xs ${
                         isToday ? "bg-primary text-white" : "text-foreground"
                       }`}
                     >
                       {day.getDate()}
                     </span>
                     {dayAppointments.length > 0 && (
-                      <span className="flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary sm:hidden">
+                      <span className="flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary @xl:hidden">
                         {dayAppointments.length}
                       </span>
                     )}
                   </div>
 
                   {dayAppointments.length > 0 && (
-                    <div className="mt-1 hidden w-full flex-col gap-0.5 sm:flex">
+                    <div className="mt-1 hidden w-full flex-col gap-0.5 @xl:flex">
                       {visibleAppointments.map((appointment) => {
                         const style = getStatusStyle(appointment.status);
                         const multiDayClass = appointment.isMultiDay
@@ -2286,15 +2369,49 @@ export function AgendaCalendar() {
           />
         )}
 
+        {/* Só existe como caixa na tela larga; nas outras o painel continua
+            solto, como folha no celular e embaixo do calendário no tablet. */}
+        <div
+          ref={ladoDoPainelRef}
+          className="contents xl:relative xl:block xl:min-w-0"
+        >
+        {!painelAberto && !painelSaindo && (
+          <button
+            type="button"
+            onClick={() => setDayDrawerOpen(true)}
+            aria-label={`Abrir o painel do dia: ${formatLongDate(selectedDate)}, ${resumoDoDia.toLowerCase()}`}
+            title={resumoDoDia}
+            className="painel-do-dia-surge hidden w-14 flex-col items-center gap-1 rounded-[0.875rem] border border-border/65 bg-card py-3 shadow-card transition-colors hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 xl:flex"
+          >
+            <CaretLeft
+              size={16}
+              weight={AGENDA_ICON_WEIGHT}
+              className="mb-1 text-muted"
+              aria-hidden
+            />
+            <span className="text-xs text-muted">{weekdays[selectedDate.getDay()]}</span>
+            <span className="text-lg font-semibold leading-none text-foreground">
+              {selectedDate.getDate()}
+            </span>
+            {selectedAppointments.length > 0 && (
+              <span className="mt-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary">
+                {selectedAppointments.length}
+              </span>
+            )}
+          </button>
+        )}
         <aside
-          className={`fixed inset-x-0 bottom-0 z-[60] max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl border border-border/65 bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl md:static md:z-auto md:max-h-none md:translate-y-0 md:overflow-visible md:rounded-[0.875rem] md:pb-0 md:shadow-card md:pointer-events-auto md:visible ${
-            dayDrawerMotion ? "transition-transform duration-300" : ""
-          } ${
+          className={`fixed inset-x-0 bottom-0 z-[60] max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl border border-border/65 bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl md:static md:z-auto md:max-h-none md:translate-y-0 md:overflow-visible md:rounded-[0.875rem] md:pb-0 md:shadow-card md:pointer-events-auto md:visible painel-do-dia-surge xl:absolute xl:bottom-auto xl:left-0 xl:right-auto xl:top-0 xl:max-h-full xl:transition-opacity xl:duration-150 ${
+            painelLargo ? "xl:w-[44rem]" : "xl:w-96"
+          } ${painelNaoCabe ? "xl:overflow-y-auto" : ""} ${
+            painelAberto ? "" : painelSaindo ? "xl:opacity-0" : "xl:hidden"
+          } ${dayDrawerMotion ? "transition-transform duration-300" : ""} ${
             dayDrawerOpen
               ? "translate-y-0"
               : "pointer-events-none invisible translate-y-full md:visible"
           }`}
         >
+          <div ref={conteudoDoPainelRef}>
           <div className="border-b border-border/70 px-4 py-3 sm:px-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="min-w-0 text-base font-semibold text-foreground first-letter:uppercase">
@@ -2302,8 +2419,12 @@ export function AgendaCalendar() {
               </h2>
               <button
                 type="button"
-                onClick={() => setDayDrawerOpen(false)}
-                className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:text-foreground md:hidden"
+                onClick={fecharPainelDoDia}
+                className={`-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:text-foreground md:hidden xl:h-9 xl:w-9 ${
+                  // Agendando, quem fecha é o X do formulário: dois X juntos
+                  // não diziam qual jogava fora o que foi preenchido.
+                  creating ? "" : "xl:flex"
+                }`}
                 aria-label="Fechar painel do dia"
               >
                 <X size={20} weight={AGENDA_ICON_WEIGHT} aria-hidden />
@@ -2328,7 +2449,7 @@ export function AgendaCalendar() {
                 página ela era um cartão inteiro, vazio na maior parte dos
                 dias. Sem agendamento não há o que desenhar. */}
             {selectedAppointments.length > 0 && (
-              <div className="mt-3">
+              <div className={`mt-3 ${agendandoNoPainel ? "xl:hidden" : ""}`}>
                 <div
                   className="timeline-track-loading relative overflow-hidden rounded-md bg-background"
                   style={{
@@ -2368,7 +2489,13 @@ export function AgendaCalendar() {
           </div>
 
           {(creating || loadingAppointments || selectedAppointments.length > 0) && (
-          <div className="space-y-3 p-3 sm:p-4">
+          <div
+            className={`space-y-3 p-3 sm:p-4 ${
+              cartoesEmDuasColunas
+                ? "xl:grid xl:grid-cols-2 xl:items-start xl:gap-3 xl:space-y-0"
+                : ""
+            }`}
+          >
             {!formFromServiceList && creating && (
               <form
                 onSubmit={handleSaveAppointment}
@@ -2391,7 +2518,7 @@ export function AgendaCalendar() {
                 </div>
                 {/* Quem e o quê de um lado, quando do outro. Uma coluna só onde
                     não cabem duas: esticado, cada campo virava uma faixa. */}
-                <div className="grid grid-cols-1 gap-x-6 gap-y-3 @2xl:grid-cols-2">
+                <div className="grid grid-cols-1 gap-x-6 gap-y-3 @xl:grid-cols-2">
                 <div className="min-w-0 space-y-3">
                 <div className="space-y-1.5">
                   <label
@@ -2707,7 +2834,11 @@ export function AgendaCalendar() {
                 return (
                   <div
                     key={appointment.id}
-                    className={`rounded-lg border border-l-4 border-border/70 bg-card px-3 py-2.5 ${style.sideAccent}`}
+                    className={`rounded-lg border border-l-4 border-border/70 bg-card px-3 py-2.5 ${style.sideAccent} ${
+                      // Agendando na tela larga, o formulário fica com a altura
+                      // toda; as vagas de cada hora já dizem o que está ocupado.
+                      agendandoNoPainel ? "xl:hidden" : ""
+                    }`}
                   >
                     <div className="flex items-baseline justify-between gap-3">
                       <p className="min-w-0 text-sm font-semibold text-foreground">
@@ -2823,7 +2954,7 @@ export function AgendaCalendar() {
               <button
                 type="button"
                 onClick={requestClearSelectedDay}
-                className="mx-auto flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-muted transition-colors hover:text-danger"
+                className="mx-auto flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-muted transition-colors hover:text-danger xl:col-span-full"
               >
                 <Trash size={14} weight={AGENDA_ICON_WEIGHT} aria-hidden />
                 Remover agendamentos do dia
@@ -2831,7 +2962,9 @@ export function AgendaCalendar() {
             )}
           </div>
           )}
+          </div>
         </aside>
+        </div>
       </div>
         </div>
       ) : (
@@ -3224,6 +3357,12 @@ export function AgendaCalendar() {
             animation: agenda-tab-panel-enter 180ms ease-out backwards;
           }
 
+          @media (min-width: 80rem) and (prefers-reduced-motion: no-preference) {
+            .painel-do-dia-surge {
+              animation: painel-do-dia-surge ${PAINEL_MS}ms ease-out backwards;
+            }
+          }
+
           .agenda-form-enter {
             animation: agenda-form-enter 220ms ease-out both;
           }
@@ -3394,6 +3533,12 @@ export function AgendaCalendar() {
           to {
             opacity: 1;
             transform: translateX(0);
+          }
+        }
+
+        @keyframes painel-do-dia-surge {
+          from {
+            opacity: 0;
           }
         }
 
