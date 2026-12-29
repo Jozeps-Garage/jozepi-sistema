@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { AvisoDeFalha } from "@/components/dashboard/aviso-de-falha";
 import {
   AgendaWidget,
   CashflowWidget,
@@ -23,6 +24,16 @@ export function DashboardBoard({ data }: { data: DashboardData }) {
     }
   }, []);
 
+  const falhou = [
+    data.caixa,
+    data.open_orders,
+    data.completed_orders_month,
+    data.total_clients,
+    data.weekAppointments,
+    data.unpaidOrders,
+    data.pendingExpenses,
+  ].includes(null);
+
   return (
     <div className="dashboard-page">
       <div className="mb-5 flex items-start justify-between gap-3">
@@ -34,6 +45,8 @@ export function DashboardBoard({ data }: { data: DashboardData }) {
         </div>
         <TodoBell data={data} />
       </div>
+
+      {falhou && <AvisoDeFalha />}
 
       {/* Duas colunas soltas, e não uma grade: cada cartão fica da altura do
           que tem dentro, em vez de esticar para acompanhar o vizinho. As notas

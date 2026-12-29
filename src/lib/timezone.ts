@@ -288,7 +288,7 @@ export function formatZonedDate(
   const capitalize = (value: string) =>
     value.charAt(0).toLocaleUpperCase("pt-BR") + value.slice(1);
 
-  return `${capitalize(weekday)}, ${day} de ${capitalize(month)} de ${year}`;
+  return `${capitalize(weekday)}, ${day} de ${month} de ${year}`;
 }
 
 export function getZonedHour(date: Date, timeZone: string | null | undefined) {

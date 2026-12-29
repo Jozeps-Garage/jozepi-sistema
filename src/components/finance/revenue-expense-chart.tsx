@@ -76,9 +76,13 @@ export function RevenueExpenseChart({
         {/* Floating tooltip */}
         {tooltipIdx !== null && (
           <div
-            className="pointer-events-none absolute z-20 min-w-[150px] rounded-xl border border-border bg-card px-3 py-2.5 shadow-xl text-xs"
+            className="pointer-events-none absolute z-20 w-max rounded-xl border border-border bg-card px-3 py-2.5 shadow-xl text-xs"
+            // Recua na mesma proporção em que avança: no primeiro mês encosta
+            // à esquerda, no último à direita, e nunca sai da área. Centrado,
+            // o celular cortava os valores das duas pontas.
             style={{
-              left: `calc(${xAt(tooltipIdx)}% - 75px)`,
+              left: `${xAt(tooltipIdx)}%`,
+              transform: `translateX(-${xAt(tooltipIdx)}%)`,
               top: "8px",
             }}
           >

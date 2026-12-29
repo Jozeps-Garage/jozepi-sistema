@@ -1,25 +1,19 @@
-import type { MonthChartData } from "@/components/finance/revenue-expense-chart";
 import type { DashboardNote } from "@/lib/dashboard/notes";
+import type { MesDoCaixa } from "@/lib/dashboard/regras";
 
 export type AppointmentClient = { name: string; phone: string | null };
 
 export type AppointmentRow = {
   id: string;
   scheduled_date: string;
+  scheduled_end_date: string | null;
   scheduled_start: string | null;
+  scheduled_end: string | null;
   status: string;
   clients: AppointmentClient | AppointmentClient[] | null;
   service_order_items: {
     services: { name: string } | { name: string }[] | null;
   }[];
-};
-
-export type ProductRow = {
-  name: string;
-  type: string;
-  stock_remaining: string | null;
-  volume_ml: string | null;
-  quantity: string | null;
 };
 
 export type UnpaidOrderRow = {
@@ -45,42 +39,34 @@ export type PendingExpenseRow = {
   payment_status: "pendente" | "parcial" | "pago" | "cancelado" | null;
 };
 
-export type NextAppointment = {
-  scheduled_start: string | null;
-  clients: AppointmentRow["clients"];
-};
-
-export type DashboardStats = {
-  monthly_revenue: number;
-  open_orders: number;
-  completed_orders_month: number;
-  total_clients: number;
-};
-
 /** Pendências que ninguém vê até alguém procurar. Zero some da tela. */
 export type DashboardTodo = {
-  unassignedTransactions: number;
-  pendingQuotes: number;
-  preRegisteredClients: number;
-  vehiclesWithoutPlate: number;
+  unassignedTransactions: number | null;
+  pendingQuotes: number | null;
+  preRegisteredClients: number | null;
+  vehiclesWithoutPlate: number | null;
 };
 
-export type DashboardData = {
+/** O que vem do banco. Em todos, `null` é "não deu para ler", e nunca zero. */
+export type DashboardPainel = {
+  /** Os seis últimos meses; o último é o atual. */
+  caixa: MesDoCaixa[] | null;
+  open_orders: number | null;
+  completed_orders_month: number | null;
+  total_clients: number | null;
+  weekAppointments: AppointmentRow[] | null;
+  unpaidOrders: UnpaidOrderRow[] | null;
+  pendingExpenses: PendingExpenseRow[] | null;
+  todos: DashboardTodo;
+  notes: DashboardNote[] | null;
+};
+
+export type DashboardData = DashboardPainel & {
   greetingName: string;
   greeting: string;
   dateLabel: string;
-  stats: DashboardStats;
-  weekAppointments: AppointmentRow[];
   todayDateKey: string;
-  nextTodayAppointment: NextAppointment | null;
-  unpaidOrders: UnpaidOrderRow[];
-  pendingExpenses: PendingExpenseRow[];
-  monthlyChartData: MonthChartData[];
-  maxChartValue: number;
-  todos: DashboardTodo;
   workshopId: string | null;
-  /** `null` quando não deu para ler: o cartão some. */
-  notes: DashboardNote[] | null;
 };
 
 export function getClientName(
@@ -123,11 +109,6 @@ export function getStatusClasses(status: string) {
   return "bg-warning/10 text-warning";
 }
 
-
-export function formatTime(timeStr: string | null) {
-  if (!timeStr) return "";
-  return timeStr.slice(0, 5);
-}
 
 export function formatShortDate(dateStr: string) {
   const [year, month, day] = dateStr.split("-").map(Number);

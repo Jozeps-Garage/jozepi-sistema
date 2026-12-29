@@ -1,4 +1,3 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   cashDate,
   toMoneyNumber,
@@ -38,50 +37,6 @@ export function sumPaidRevenueInRange(
     if (date < startDate || date > endDate) return sum;
     return sum + toMoneyNumber(row.amount);
   }, 0);
-}
-
-/**
- * Receita do mês no regime de caixa: lançamentos tipo receita já pagos,
- * pela data de pagamento (com fallback para a data de lançamento).
- */
-export async function getMonthlyRevenue(
-  supabase: SupabaseClient,
-  workshopId: string,
-  startDate: string,
-  endDate: string
-): Promise<number> {
-  const withEffective = await supabase
-    .from("financial_transactions")
-    .select("type, amount, payment_status, effective_date, transaction_date")
-    .eq("workshop_id", workshopId)
-    .eq("type", "receita");
-
-  if (!withEffective.error) {
-    const rows = (withEffective.data ?? []) as CashTransactionRow[];
-    return sumPaidRevenueInRange(
-      rows.map((row) => ({
-        ...row,
-        payment_status: row.payment_status ?? "pago",
-      })),
-      startDate,
-      endDate
-    );
-  }
-
-  const legacy = await supabase
-    .from("financial_transactions")
-    .select("type, amount, transaction_date")
-    .eq("workshop_id", workshopId)
-    .eq("type", "receita")
-    .gte("transaction_date", startDate)
-    .lte("transaction_date", endDate);
-
-  if (legacy.error) return 0;
-
-  return ((legacy.data ?? []) as CashTransactionRow[]).reduce(
-    (sum, row) => sum + toMoneyNumber(row.amount),
-    0
-  );
 }
 
 export function accountBalance(

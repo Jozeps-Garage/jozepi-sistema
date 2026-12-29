@@ -24,12 +24,11 @@ function plural(count: number, one: string, many: string) {
 }
 
 export function TodoBell({ data }: { data: DashboardData }) {
-  const {
-    unassignedTransactions,
-    pendingQuotes,
-    preRegisteredClients,
-    vehiclesWithoutPlate,
-  } = data.todos;
+  const naoLidas = Object.values(data.todos).some((total) => total === null);
+  const unassignedTransactions = data.todos.unassignedTransactions ?? 0;
+  const pendingQuotes = data.todos.pendingQuotes ?? 0;
+  const preRegisteredClients = data.todos.preRegisteredClients ?? 0;
+  const vehiclesWithoutPlate = data.todos.vehiclesWithoutPlate ?? 0;
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -99,7 +98,9 @@ export function TodoBell({ data }: { data: DashboardData }) {
         aria-label={
           items.length > 0
             ? `${items.length} ${plural(items.length, "pendência", "pendências")}`
-            : "Sem pendências"
+            : naoLidas
+              ? "Pendências não conferidas"
+              : "Sem pendências"
         }
         className="icon-chip relative h-10 w-10 transition-colors hover:bg-primary/15"
       >
@@ -116,13 +117,20 @@ export function TodoBell({ data }: { data: DashboardData }) {
           <p className="border-b border-border px-4 py-2.5 text-sm font-semibold text-foreground">
             Pendências
           </p>
+          {naoLidas && (
+            <p className="border-b border-border px-4 py-3 text-sm text-muted last:border-b-0">
+              Não consegui conferir todas agora.
+            </p>
+          )}
           {items.length === 0 ? (
+            naoLidas ? null : (
             <div className="flex items-center gap-2.5 px-4 py-4">
               <span className="icon-chip bg-success/10 text-success">
                 <CheckCircle size={18} weight="light" aria-hidden />
               </span>
               <p className="text-sm font-medium text-foreground">Tudo em dia.</p>
             </div>
+            )
           ) : (
             <ul className="divide-y divide-border">
               {items.map((item) => {
