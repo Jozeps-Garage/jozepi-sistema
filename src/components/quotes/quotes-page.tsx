@@ -21,6 +21,7 @@ import {
   type ResolvedCatalogItem,
 } from "@/components/quotes/service-catalog-dialog";
 import { Button } from "@/components/ui/button";
+import { CampoDeBusca } from "@/components/ui/campo-de-busca";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
@@ -39,6 +40,7 @@ import {
 } from "@/lib/quotes/types";
 import { fetchOwnWorkshop } from "@/lib/supabase/current-profile";
 import { createClient } from "@/lib/supabase/client";
+import { combinaComBusca, dataParaBusca, valorParaBusca } from "@/lib/utils/busca";
 import { formatCurrency, normalizeOptionalPhone } from "@/lib/utils/format";
 import {
   formatMoneyInput,
@@ -263,6 +265,7 @@ export function QuotesPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [services, setServices] = useState<QuoteServiceRow[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [busca, setBusca] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -292,6 +295,23 @@ export function QuotesPage() {
   const notesRef = useRef<HTMLTextAreaElement>(null);
   const formScroll = useMoreContentBelow(formOpen, items.length);
 
+  const orcamentosAchados = useMemo(
+    () =>
+      quotes.filter((quote) =>
+        combinaComBusca(
+          [
+            clientName(quote),
+            ...(quote.quote_items ?? []).map((item) => item.name),
+            QUOTE_STATUS_LABEL[quote.status],
+            dataParaBusca(quote.valid_until),
+            dataParaBusca(quote.created_at),
+            valorParaBusca(Number(quote.total_amount) || 0),
+          ],
+          busca
+        )
+      ),
+    [quotes, busca]
+  );
   const addedServiceIds = useMemo(
     () => new Set(items.map((item) => item.serviceId)),
     [items]
@@ -826,6 +846,19 @@ export function QuotesPage() {
         </div>
       )}
 
+      {quotes.length > 0 && (
+        <div className="mb-3">
+          <CampoDeBusca
+            valor={busca}
+            onChange={setBusca}
+            placeholder="Cliente, serviço, status ou valor"
+            rotulo="Buscar orçamento por cliente, item, status, data ou valor"
+            achados={orcamentosAchados.length}
+            total={quotes.length}
+          />
+        </div>
+      )}
+
       {/* Sem overflow-hidden: o menu de status da última linha sai do cartão. */}
       <div className="@container w-full rounded-[0.875rem] border border-border bg-card shadow-card">
           <div
@@ -858,8 +891,12 @@ export function QuotesPage() {
                 Use o botão Novo orçamento para montar a primeira proposta.
               </p>
             </div>
+          ) : orcamentosAchados.length === 0 ? (
+            <p className="px-5 py-6 text-sm text-muted">
+              Nada encontrado para “{busca.trim()}”.
+            </p>
           ) : (
-            quotes.map((quote) => (
+            orcamentosAchados.map((quote) => (
               <article
                 key={quote.id}
                 className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-border px-4 py-3.5 transition-colors last:border-b-0 hover:bg-background/60 @4xl:px-5 @4xl:py-3 ${QUOTE_TABLE_COLUMNS}`}

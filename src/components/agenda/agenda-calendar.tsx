@@ -23,6 +23,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import { CampoDeBusca } from "@/components/ui/campo-de-busca";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ChegadaESaida } from "@/components/agenda/chegada-e-saida";
 import { ClientFormModal } from "@/components/clients/client-form-modal";
@@ -36,6 +37,7 @@ import {
 import { kindFromCategory, type QuoteServiceRow } from "@/lib/quotes/catalog";
 import { createClient } from "@/lib/supabase/client";
 import { devePuxarFocoSozinho } from "@/lib/utils/auto-focus";
+import { combinaComBusca, dataParaBusca, valorParaBusca } from "@/lib/utils/busca";
 import {
   useBodyScrollLock,
   useOcultarBotaoFlutuante,
@@ -807,6 +809,7 @@ export function AgendaCalendar() {
     useState<Appointment | null>(null);
   const [formFromServiceList, setFormFromServiceList] = useState(false);
   const [limiteDaLista, setLimiteDaLista] = useState(PASSO_DA_LISTA);
+  const [buscaDaLista, setBuscaDaLista] = useState("");
   const telaDeCelular = useTelaDeCelular();
 
   // Com um modal aberto no celular, o dedo rolava a agenda atrás dele em vez
@@ -1084,6 +1087,25 @@ export function AgendaCalendar() {
       return b.startTime.localeCompare(a.startTime);
     });
   }, [normalizedAppointments]);
+  const servicosAchados = useMemo(
+    () =>
+      serviceListAppointments.filter((appointment) =>
+        combinaComBusca(
+          [
+            appointment.client,
+            appointment.service,
+            appointment.vehicle,
+            appointment.status,
+            appointment.notes,
+            dataParaBusca(appointment.date),
+            dataParaBusca(getAppointmentEndDate(appointment)),
+            valorParaBusca(appointment.totalAmount),
+          ],
+          buscaDaLista
+        )
+      ),
+    [serviceListAppointments, buscaDaLista]
+  );
   const appointmentsByDate = useMemo(() => {
     return normalizedAppointments.reduce<Record<string, AppointmentOccurrence[]>>(
       (acc, appointment) => {
@@ -2835,10 +2857,28 @@ export function AgendaCalendar() {
               </Button>
             </div>
 
+            {serviceListAppointments.length > 0 && (
+              <CampoDeBusca
+                valor={buscaDaLista}
+                onChange={(valor) => {
+                  setBuscaDaLista(valor);
+                  setLimiteDaLista(PASSO_DA_LISTA);
+                }}
+                placeholder="Cliente, carro, serviço ou data"
+                rotulo="Buscar por cliente, carro, placa, serviço, data, status, valor ou observação"
+                achados={servicosAchados.length}
+                total={serviceListAppointments.length}
+              />
+            )}
+
             {loadingAppointments ? (
               <p className="py-6 text-sm text-muted">Carregando serviços...</p>
             ) : serviceListAppointments.length === 0 ? (
               <p className="py-6 text-sm text-muted">Nenhum serviço cadastrado.</p>
+            ) : servicosAchados.length === 0 ? (
+              <p className="py-6 text-sm text-muted">
+                Nada encontrado para “{buscaDaLista.trim()}”.
+              </p>
             ) : (
               /* A tabela só aparece onde cabe inteira; abaixo disso cada
                  agendamento é uma linha, com o valor sempre à vista. Sem
@@ -2854,7 +2894,7 @@ export function AgendaCalendar() {
                   <span className="text-right">Ações</span>
                 </div>
                 <div className="divide-y divide-border/70">
-                  {serviceListAppointments.slice(0, limiteDaLista).map((appointment) => {
+                  {servicosAchados.slice(0, limiteDaLista).map((appointment) => {
                     const endDate = getAppointmentEndDate(appointment);
                     const statusStyle = getStatusStyle(appointment.status);
                     const dateLabel =
@@ -2959,13 +2999,13 @@ export function AgendaCalendar() {
                     );
                   })}
                 </div>
-                {serviceListAppointments.length > limiteDaLista && (
+                {servicosAchados.length > limiteDaLista && (
                   <button
                     type="button"
                     onClick={() => setLimiteDaLista((atual) => atual + PASSO_DA_LISTA)}
                     className="flex min-h-12 w-full items-center justify-center rounded-b-[0.875rem] border-t border-border/70 text-sm font-medium text-primary transition-colors hover:bg-background/70"
                   >
-                    Mostrar mais ({serviceListAppointments.length - limiteDaLista} restantes)
+                    Mostrar mais ({servicosAchados.length - limiteDaLista} restantes)
                   </button>
                 )}
               </div>
