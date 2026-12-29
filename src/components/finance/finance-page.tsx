@@ -4256,8 +4256,12 @@ function TransactionFormCard({
                               // ser uma compra pendente deste produto.
                               stockApplied: undefined,
                               novoTipo: undefined,
+                              // Cadastro sem tamanho fica com o da nota, que o
+                              // completa quando a compra entrar.
                               volumeMl:
-                                product.kind === "liquido" ? product.volumeMl : "",
+                                product.kind === "liquido"
+                                  ? product.volumeMl || item.volumeMl
+                                  : "",
                               // Só sugere o custo se o campo ainda está vazio.
                               // O catálogo guarda "89"; o campo quer "89,00".
                               ...(!item.unitAmount.trim() &&
