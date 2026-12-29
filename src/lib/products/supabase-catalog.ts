@@ -1,3 +1,4 @@
+import { formatMoneyInput } from "@/lib/utils/money";
 import {
   normalizeProductStock,
   parseMoney,
@@ -185,7 +186,7 @@ export function usagesFromRows(rows: ProductUsageRow[]) {
         cost:
           row.cost === null || row.cost === undefined
             ? undefined
-            : String(row.cost),
+            : formatMoneyInput(Number(row.cost)),
       },
     ];
     return acc;

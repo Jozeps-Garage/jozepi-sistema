@@ -498,7 +498,8 @@ export function ClientsPage() {
         </div>
       )}
 
-      <div className="@container overflow-hidden rounded-[0.875rem] border border-border/65 bg-card shadow-card">
+      {/* A folga embaixo é do botão "+", que cobria as ações da última linha. */}
+      <div className="@container overflow-hidden rounded-[0.875rem] border border-border/65 bg-card shadow-card sm:mb-16">
         {/* Só na primeira carga: trocar a lista por "carregando" depois de
             salvar devolvia a página ao topo. */}
         {loading && clients.length === 0 ? (

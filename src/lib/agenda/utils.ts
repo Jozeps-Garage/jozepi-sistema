@@ -162,19 +162,6 @@ export function parseAppointmentAmount(value: string) {
   return amount;
 }
 
-/**
- * O caminho de volta: um valor do banco para dentro do campo de texto.
- *
- * `String(150.5)` dá "150.5", e quem lê o campo trata ponto como milhar:
- * R$ 150,50 virava R$ 1.505,00.
- */
-export function valorParaCampo(amount: number) {
-  return amount.toLocaleString("pt-BR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-}
-
 export function calculateServicesTotal(
   serviceIds: string[],
   catalogServices: AgendaService[],

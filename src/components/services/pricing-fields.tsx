@@ -8,13 +8,28 @@ import {
   type ProductItem,
   type ServiceProductUsage,
 } from "@/lib/products/catalog";
+import { custoDoServico } from "@/lib/services/catalogo";
 import { cn } from "@/lib/utils/cn";
 import { formatCurrency } from "@/lib/utils/format";
 
 const ICON_WEIGHT = "light" as const;
 
 const FIELD_CLASS =
-  "h-9 w-full rounded-lg border border-border/80 bg-card px-3 text-sm text-foreground placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20";
+  "w-full rounded-lg border border-border bg-input px-4 py-3 text-base text-foreground placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 sm:py-2.5 sm:text-sm";
+const BOTAO_ADICIONAR =
+  "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-primary transition-colors hover:bg-background sm:min-h-9";
+
+/** A lista de produtos abre para baixo e, na última linha, ficava escondida
+ *  atrás dos botões de salvar. */
+function mostrarListaAberta(linha: HTMLElement) {
+  window.requestAnimationFrame(() => {
+    const lista = linha.querySelector('[role="listbox"]')?.parentElement;
+    if (!lista) return;
+    // Ela ainda está subindo quando se mede: sem a folga, cortava o fim.
+    lista.style.scrollMarginBottom = "12px";
+    lista.scrollIntoView({ block: "nearest" });
+  });
+}
 
 function newLineId() {
   return `usage-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -37,8 +52,8 @@ function amountUnit(product: ProductItem | undefined) {
  * O que entra num serviço e quanto sobra do preço cobrado.
  *
  * É uma seção do formulário do serviço, não uma tela à parte: salva no mesmo
- * "Salvar alterações" que o nome e o preço, porque é a mesma decisão. O card
- * mostra o custo e a margem com o formulário fechado — foi a falta disso, e
+ * "Salvar" que o nome e o preço, porque é a mesma decisão. A lista mostra o
+ * custo e a margem com o formulário fechado — foi a falta disso, e
  * não o lugar, que fez a primeira versão morrer em outubro.
  */
 export function ServicePricingFields({
@@ -66,51 +81,43 @@ export function ServicePricingFields({
     [products]
   );
 
-  const draft = usages;
-
-  const cost = draft.reduce(
-    (total, usage) => total + calculateServiceUsageCost(usage, products),
-    0
-  );
+  const cost = custoDoServico(usages, products);
 
   function updateLine(id: string, patch: Partial<ServiceProductUsage>) {
     onChange(
-      draft.map((line) => (line.id === id ? { ...line, ...patch } : line))
+      usages.map((line) => (line.id === id ? { ...line, ...patch } : line))
     );
   }
 
   return (
-    <section className="mt-6 border-t border-border pt-5">
-      <div className="mb-3">
-        <h3 className="text-sm font-semibold tracking-wide text-foreground">
-          Custo do serviço
-        </h3>
-        <p className="mt-0.5 text-xs text-muted">
-          O que este serviço gasta. Líquido entra pelos ml; o que não é líquido,
-          por quantos serviços a unidade atende — o valor se divide por eles. O
-          item avulso você digita com o valor na mão.
+    <section>
+      <h3 className="text-base font-semibold text-foreground">Custo do serviço</h3>
+      {/* Só explica a conta a quem ainda não montou nenhuma. */}
+      {usages.length === 0 && (
+        <p className="mt-0.5 text-sm text-muted">
+          Some o que este serviço gasta para ver quanto sobra. Líquido entra em ml;
+          o resto, por quantos serviços a unidade atende.
         </p>
-      </div>
-      {draft.length === 0 ? (
-        <p className="text-sm text-muted">
-          Nenhum item ainda. Some o que este serviço gasta.
-        </p>
-      ) : (
-        <div className="space-y-2">
-          {draft.map((line) => {
+      )}
+      {usages.length > 0 && (
+        <ul className="mt-2 divide-y divide-border/60">
+          {usages.map((line) => {
             const product = line.productId
               ? products.find((item) => item.id === line.productId)
               : undefined;
             const lineCost = calculateServiceUsageCost(line, products);
 
             return (
-              <div
+              <li
                 key={line.id}
-                className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_8rem_6rem_2rem] sm:items-center"
+                onClick={(event) => mostrarListaAberta(event.currentTarget)}
+                className="grid grid-cols-[minmax(0,1fr)_minmax(5rem,auto)_2.75rem] items-center gap-2 py-2 sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_2.25rem]"
               >
                 {line.productId !== null ? (
                   <>
                     <Dropdown
+                      id={`produto-${line.id}`}
+                      className="col-span-3 sm:col-span-1"
                       value={line.productId}
                       options={productOptions}
                       placeholder="Selecione o produto"
@@ -121,14 +128,14 @@ export function ServicePricingFields({
                       <input
                         aria-label="Quantidade usada"
                         inputMode="decimal"
-                        className={cn(FIELD_CLASS, "pr-10")}
+                        className={cn(FIELD_CLASS, "pl-3 pr-12")}
                         placeholder="0"
                         value={line.amount}
                         onChange={(event) =>
                           updateLine(line.id, { amount: event.target.value })
                         }
                       />
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted">
                         {amountUnit(product)}
                       </span>
                     </div>
@@ -137,7 +144,7 @@ export function ServicePricingFields({
                   <>
                     <input
                       aria-label="Item"
-                      className={FIELD_CLASS}
+                      className={cn(FIELD_CLASS, "col-span-3 sm:col-span-1")}
                       placeholder="Ex.: cera de carnaúba"
                       value={line.label ?? ""}
                       onChange={(event) =>
@@ -145,13 +152,13 @@ export function ServicePricingFields({
                       }
                     />
                     <div className="relative">
-                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted">
                         R$
                       </span>
                       <input
                         aria-label="Custo do item"
                         inputMode="decimal"
-                        className={cn(FIELD_CLASS, "pl-9")}
+                        className={cn(FIELD_CLASS, "pl-9 pr-3")}
                         placeholder="0,00"
                         value={line.cost ?? ""}
                         onChange={(event) =>
@@ -161,31 +168,31 @@ export function ServicePricingFields({
                     </div>
                   </>
                 )}
-                <span className="text-sm font-semibold tabular-nums text-foreground sm:text-right">
+                <span className="text-right text-sm font-medium tabular-nums text-foreground">
                   {lineCost > 0 ? formatCurrency(lineCost) : "—"}
                 </span>
                 <button
                   type="button"
-                  onClick={() => onChange(draft.filter((item) => item.id !== line.id))}
-                  className="justify-self-start rounded-lg p-2 text-muted transition-colors hover:bg-danger/10 hover:text-danger sm:justify-self-center"
-                  aria-label="Remover item"
-                  title="Remover item"
+                  onClick={() => onChange(usages.filter((item) => item.id !== line.id))}
+                  className="flex h-11 w-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger sm:h-9 sm:w-9"
+                  aria-label="Tirar item"
+                  title="Tirar item"
                 >
-                  <Trash size={15} weight={ICON_WEIGHT} aria-hidden />
+                  <Trash size={16} weight={ICON_WEIGHT} aria-hidden />
                 </button>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="-ml-2 mt-1 flex flex-wrap gap-x-2">
         <button
           type="button"
           onClick={() =>
-            onChange([...draft, { id: newLineId(), productId: "", amount: "" }])
+            onChange([...usages, { id: newLineId(), productId: "", amount: "" }])
           }
-          className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-success/50 bg-success/5 px-3 py-2 text-xs font-semibold text-success transition-colors hover:border-success hover:bg-success/10"
+          className={BOTAO_ADICIONAR}
         >
           <Plus size={14} weight={ICON_WEIGHT} aria-hidden />
           Produto do estoque
@@ -194,39 +201,30 @@ export function ServicePricingFields({
           type="button"
           onClick={() =>
             onChange([
-              ...draft,
+              ...usages,
               { id: newLineId(), productId: null, amount: "", label: "", cost: "" },
             ])
           }
-          className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2 text-xs font-semibold text-muted transition-colors hover:border-primary/40 hover:text-foreground"
+          className={BOTAO_ADICIONAR}
         >
           <Plus size={14} weight={ICON_WEIGHT} aria-hidden />
           Item avulso
         </button>
       </div>
 
-      <p className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-3 text-sm">
-        <span className="text-muted">
-          Preço {formatCurrency(price)}
-          {cost > 0 && (
-            <span className="ml-1.5 font-semibold text-danger">
-              − {formatCurrency(cost)}
+      {cost > 0 && (
+        <p className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-lg bg-background px-3 py-2.5 text-sm tabular-nums">
+          <span className="text-muted">
+            {formatCurrency(price)} menos {formatCurrency(cost)} de custo
+          </span>
+          <span className="font-semibold text-foreground">
+            Margem{" "}
+            <span className={price - cost < 0 ? "text-danger" : undefined}>
+              {formatCurrency(price - cost)}
             </span>
-          )}
-        </span>
-        <span className="flex items-baseline gap-2">
-          <span className="text-muted">Margem</span>
-          <strong
-            className={cn(
-              "text-base font-bold tabular-nums",
-              price - cost < 0 ? "text-danger" : "text-foreground"
-            )}
-          >
-            {formatCurrency(price - cost)}
-          </strong>
-        </span>
-      </p>
-
+          </span>
+        </p>
+      )}
     </section>
   );
 }

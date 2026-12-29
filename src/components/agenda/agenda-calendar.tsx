@@ -46,6 +46,7 @@ import { AgendaDitado } from "@/components/agenda/agenda-ditado";
 import type { RascunhoDitado } from "@/lib/agenda/rascunho-do-ditado";
 import { assertMutationRows } from "@/lib/supabase/mutations";
 import { formatCurrency } from "@/lib/utils/format";
+import { formatMoneyInput } from "@/lib/utils/money";
 import {
   DEFAULT_TIME_ZONE,
   resolveTimeZone,
@@ -115,7 +116,6 @@ import {
   getShortClientName,
   getServicePrice,
   parseAppointmentAmount,
-  valorParaCampo,
   calculateServicesTotal,
   isCustomAppointmentTotal,
   buildServiceOrderItems,
@@ -1300,7 +1300,7 @@ export function AgendaCalendar() {
       const current =
         hasCustomTotalAmount && !Number.isNaN(customTotalAmount)
           ? prev.totalAmount
-          : valorParaCampo(servicesTotal);
+          : formatMoneyInput(servicesTotal);
 
       return { ...prev, totalAmount: current };
     });
@@ -1310,7 +1310,7 @@ export function AgendaCalendar() {
   function saveTotalAmount() {
     try {
       const amount = parseAppointmentAmount(form.totalAmount);
-      setForm((prev) => ({ ...prev, totalAmount: valorParaCampo(amount) }));
+      setForm((prev) => ({ ...prev, totalAmount: formatMoneyInput(amount) }));
       setEditingTotalAmount(false);
       setError(null);
     } catch (err) {
@@ -1494,7 +1494,7 @@ export function AgendaCalendar() {
       servicePrices: appointment.servicePrices ?? {},
       totalAmount:
         useCustomTotal && appointment.totalAmount > 0
-          ? valorParaCampo(appointment.totalAmount)
+          ? formatMoneyInput(appointment.totalAmount)
           : "",
       notes: appointment.notes,
       // Editar agendamento existente nunca cria pré-cadastro: o cliente já existe.

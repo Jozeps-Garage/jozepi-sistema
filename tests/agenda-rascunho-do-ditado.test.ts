@@ -4,7 +4,8 @@ import { casarCarro } from "@/lib/agenda/casar-carro";
 import { interpretarResposta } from "@/lib/agenda/ditado";
 import { montarRascunho } from "@/lib/agenda/rascunho-do-ditado";
 import type { AgendaService } from "@/lib/agenda/types";
-import { parseAppointmentAmount, valorParaCampo } from "@/lib/agenda/utils";
+import { parseAppointmentAmount } from "@/lib/agenda/utils";
+import { formatMoneyInput } from "@/lib/utils/money";
 import type { Client } from "@/types/client";
 
 const carros = (...nomes: string[]) =>
@@ -166,6 +167,6 @@ test("chegada fora do horário da loja pede conferência", () => {
 
 test("valor com centavos volta igual do campo", () => {
   for (const valor of [150.5, 1250, 1234.56, 0.9]) {
-    assert.equal(parseAppointmentAmount(valorParaCampo(valor)), valor);
+    assert.equal(parseAppointmentAmount(formatMoneyInput(valor)), valor);
   }
 });

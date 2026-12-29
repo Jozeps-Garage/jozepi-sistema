@@ -146,7 +146,7 @@ export function SelectedCatalogItems({
           Selecionar
         </button>
       </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="@container overflow-hidden rounded-lg border border-border bg-card">
         {items.length === 0 ? (
           <p className="px-3 py-2.5 text-xs text-muted">{emptyText}</p>
         ) : (
@@ -154,11 +154,12 @@ export function SelectedCatalogItems({
             {/* A coluna do remover era 5% da largura — 17px numa tela de
                 celular, menos que o próprio botão, e a tabela inteira vazava
                 9px para fora do card, cortando a lixeira. Largura fixa nela e
-                nas duas do meio; o nome fica com o que sobrar, que é muito
-                mais no computador. */}
+                nas duas do meio; o nome fica com o que sobrar.
+                Em espaço estreito o tipo sai: ele espremia o nome até quebrar
+                "Lavagem Técnica" numa letra por linha. */}
             <colgroup>
               <col />
-              <col className="w-[4.5rem]" />
+              <col className="hidden w-[4.5rem] @sm:table-column" />
               <col className="w-[5.5rem]" />
               <col className="w-10" />
             </colgroup>
@@ -167,7 +168,7 @@ export function SelectedCatalogItems({
                 <th className="px-2.5 py-1 text-[12px] font-semibold text-muted">
                   Serviço
                 </th>
-                <th className="px-1.5 py-1 text-[12px] font-semibold text-muted">
+                <th className="hidden px-1.5 py-1 text-[12px] font-semibold text-muted @sm:table-cell">
                   Tipo
                 </th>
                 <th className="px-1.5 py-1 text-right text-[12px] font-semibold text-muted">
@@ -187,7 +188,7 @@ export function SelectedCatalogItems({
                   <td className="break-words px-2.5 py-1.5 text-xs font-medium text-foreground">
                     {item.name}
                   </td>
-                  <td className="px-1.5 py-1.5">
+                  <td className="hidden px-1.5 py-1.5 @sm:table-cell">
                     <span
                       className={`inline-flex rounded-full px-1.5 py-px text-[12px] font-semibold ${quoteKindBadgeClasses(item.kind)}`}
                     >

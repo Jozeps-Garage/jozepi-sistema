@@ -37,6 +37,12 @@ export function maskSignedCurrencyInput(value: string): string {
   return negative ? `-${masked}` : masked;
 }
 
+/**
+ * Um valor do banco para dentro do campo de texto.
+ *
+ * Nunca `String(valor)`: 150.5 vira "150.5", e quem lê o campo trata ponto
+ * como milhar — R$ 150,50 saía R$ 1.505,00.
+ */
 export function formatMoneyInput(value: number) {
   return value.toLocaleString("pt-BR", {
     minimumFractionDigits: 2,

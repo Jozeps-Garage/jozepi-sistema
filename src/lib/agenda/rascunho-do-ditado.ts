@@ -7,7 +7,7 @@ import {
   type DitadoBruto,
 } from "@/lib/agenda/ditado";
 import type { AgendaService } from "@/lib/agenda/types";
-import { valorParaCampo } from "@/lib/agenda/utils";
+import { formatMoneyInput } from "@/lib/utils/money";
 import { vehicleName } from "@/lib/vehicles/format";
 import type { Client } from "@/types/client";
 
@@ -235,7 +235,7 @@ export function montarRascunho({
     endDate,
     startTime,
     endTime,
-    totalAmount: ditado.valor === null ? "" : valorParaCampo(ditado.valor),
+    totalAmount: ditado.valor === null ? "" : formatMoneyInput(ditado.valor),
     notes: ditado.observacao ?? "",
     frase,
     avisos,

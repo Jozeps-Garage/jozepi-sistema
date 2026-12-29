@@ -271,7 +271,7 @@ function ProductInlineFilterButton({
               value={value}
               options={options}
               onChange={(nextValue) => onChange(nextValue as ProductTypeFilter)}
-              className="min-w-[14rem] flex-1 space-y-2"
+              className="min-w-[14rem] flex-1 gap-2"
             />
             <div className="flex shrink-0 flex-col gap-2 border-l border-border pl-5">
               <Button

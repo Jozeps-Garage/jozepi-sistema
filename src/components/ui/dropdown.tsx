@@ -248,7 +248,9 @@ export function Dropdown({
     ) : null;
 
   return (
-    <div className={cn("relative", compact ? "space-y-1" : "space-y-1.5", className)}>
+    // `gap` e não `space-y`: o <style> do fim contava como irmão e deixava uma
+    // sobra embaixo do botão, que saía desalinhado do campo ao lado.
+    <div className={cn("relative flex flex-col", compact ? "gap-1" : "gap-1.5", className)}>
       {label?.trim() ? (
         <label htmlFor={inputId} className="label-caps">
           {label}
