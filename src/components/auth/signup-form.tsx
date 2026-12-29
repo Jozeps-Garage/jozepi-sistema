@@ -3,147 +3,155 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Aviso, LINK_DE_TEXTO } from "@/components/auth/moldura";
+import { Button } from "@/components/ui/button";
+import { CampoDeSenha } from "@/components/ui/campo-de-senha";
+import { Input } from "@/components/ui/input";
+import { mensagemDeErro } from "@/lib/auth/mensagens";
 import { createClient } from "@/lib/supabase/client";
 import { forgetOwnWorkshop } from "@/lib/supabase/current-profile";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 
 interface SignupFormProps {
   mode: "invite" | "bootstrap";
   inviteToken?: string;
-  workshopName?: string;
   lockedEmail?: string | null;
 }
 
-export function SignupForm({
-  mode,
-  inviteToken,
-  workshopName,
-  lockedEmail,
-}: SignupFormProps) {
+export function SignupForm({ mode, inviteToken, lockedEmail }: SignupFormProps) {
   const router = useRouter();
-  const [fullName, setFullName] = useState("");
-  const [newWorkshopName, setNewWorkshopName] = useState("");
+  const [nome, setNome] = useState("");
+  const [oficina, setOficina] = useState("");
   const [email, setEmail] = useState(lockedEmail ?? "");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [senha, setSenha] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [aConfirmar, setAConfirmar] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
+  function oQueFalta() {
+    if (!nome.trim()) return "Informe o seu nome.";
+    if (mode === "bootstrap" && !oficina.trim()) return "Informe o nome da oficina.";
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return "Confira o e-mail.";
+    if (senha.length < 6) return "A senha precisa ter pelo menos 6 caracteres.";
+    return null;
+  }
 
-    const supabase = createClient();
-    const { error: authError } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data:
-          mode === "invite"
-            ? {
-                full_name: fullName,
-                invite_token: inviteToken,
-              }
-            : {
-                full_name: fullName,
-                workshop_name: newWorkshopName,
-              },
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
+  async function enviar(evento: React.FormEvent) {
+    evento.preventDefault();
+    if (ocupado) return;
+    const falta = oQueFalta();
+    setErro(falta);
+    if (falta) return;
 
-    if (authError) {
-      const message = authError.message.toLowerCase();
-      if (message.includes("database error") || message.includes("convite")) {
-        setError(
-          "Este convite não é mais válido. Peça um novo link para a oficina."
-        );
-      } else {
-        setError(authError.message);
+    setOcupado(true);
+    try {
+      const { data, error } = await createClient().auth.signUp({
+        email: email.trim(),
+        password: senha,
+        options: {
+          data:
+            mode === "invite"
+              ? { full_name: nome.trim(), invite_token: inviteToken }
+              : { full_name: nome.trim(), workshop_name: oficina.trim() },
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (error) throw error;
+
+      // Sem sessão, ou falta confirmar o e-mail ou ele já tinha conta (o
+      // Supabase não dá erro, devolve um usuário sem identidade). Mandar para
+      // o Início assim caía no login, sem explicação.
+      if (!data.session) {
+        if (data.user?.identities?.length === 0) {
+          setErro("Este e-mail já tem conta. É só entrar com ele.");
+        } else {
+          setAConfirmar(email.trim());
+        }
+        setOcupado(false);
+        return;
       }
-      setLoading(false);
-      return;
-    }
 
-    // Terceira porta de entrada de conta, junto com entrar e sair: o que a
-    // aba tiver guardado é de outra pessoa.
-    forgetOwnWorkshop();
-    router.push("/");
-    router.refresh();
+      // Terceira porta de entrada de conta, junto com entrar e sair: o que a
+      // aba tiver guardado é de outra pessoa.
+      forgetOwnWorkshop();
+      router.push("/");
+      router.refresh();
+    } catch (falha) {
+      const texto = String((falha as { message?: string })?.message ?? "").toLowerCase();
+      setErro(
+        texto.includes("database error") || texto.includes("convite")
+          ? "Este convite não vale mais. Peça um link novo para a oficina."
+          : mensagemDeErro(falha, "Não consegui criar a conta. Tente de novo.")
+      );
+      setOcupado(false);
+    }
+  }
+
+  if (aConfirmar) {
+    return (
+      <div className="space-y-5">
+        <Aviso tom="certo">
+          Conta criada. Falta confirmar: abra o link que enviamos para{" "}
+          {aConfirmar} e depois entre.
+        </Aviso>
+        <Link href="/login" className={LINK_DE_TEXTO}>
+          Ir para entrar
+        </Link>
+      </div>
+    );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
-      {mode === "invite" && workshopName && (
-        <div className="rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground">
-          Convite para entrar na oficina{" "}
-          <span className="font-semibold">{workshopName}</span>.
-        </div>
-      )}
-
-      {error && (
-        <div className="rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger">
-          {error}
-        </div>
-      )}
+    <form onSubmit={enviar} noValidate className="space-y-5">
+      {erro && <Aviso tom="erro">{erro}</Aviso>}
 
       <Input
+        id="nome"
         label="Seu nome"
-        type="text"
-        placeholder="João Silva"
-        value={fullName}
-        onChange={(e) => setFullName(e.target.value)}
-        required
+        value={nome}
+        onChange={(evento) => setNome(evento.target.value)}
         autoComplete="name"
       />
 
       {mode === "bootstrap" && (
         <Input
+          id="oficina"
           label="Nome da oficina"
-          type="text"
-          placeholder="Estética Automotiva Premium"
-          value={newWorkshopName}
-          onChange={(e) => setNewWorkshopName(e.target.value)}
-          required
+          value={oficina}
+          onChange={(evento) => setOficina(evento.target.value)}
+          autoComplete="organization"
         />
       )}
 
+      {/* Sem `name`, como no login: a senha não pode ir para o endereço. */}
       <Input
+        id="email"
         label="E-mail"
         type="email"
-        placeholder="seu@email.com"
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        required
-        autoComplete="email"
+        onChange={(evento) => setEmail(evento.target.value)}
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
         disabled={Boolean(lockedEmail)}
       />
 
-      <Input
-        label="Senha"
-        type="password"
+      <CampoDeSenha
+        id="senha"
+        label="Crie uma senha"
         placeholder="Mínimo 6 caracteres"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        required
+        value={senha}
+        onChange={(evento) => setSenha(evento.target.value)}
         autoComplete="new-password"
-        minLength={6}
       />
 
-      <Button type="submit" className="w-full" loading={loading}>
-        Criar conta
-      </Button>
-
-      <p className="text-center text-sm text-muted">
-        Já tem conta?{" "}
-        <Link
-          href="/login"
-          className="font-medium text-primary hover:text-primary-hover"
-        >
-          Fazer login
+      <div>
+        <Button type="submit" className="w-full" loading={ocupado}>
+          Criar conta
+        </Button>
+        <Link href="/login" className={`mt-2 ${LINK_DE_TEXTO}`}>
+          Já tenho conta
         </Link>
-      </p>
+      </div>
     </form>
   );
 }

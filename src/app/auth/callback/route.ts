@@ -1,10 +1,11 @@
+import { destinoInterno } from "@/lib/auth/mensagens";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/";
+  const next = destinoInterno(searchParams.get("next"));
 
   if (code) {
     const supabase = await createClient();
@@ -14,5 +15,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
+  return NextResponse.redirect(`${origin}/login?erro=link`);
 }

@@ -62,19 +62,22 @@ export function buildInviteUrl(token: string, origin?: string) {
 
 export function getInviteLoginError(code: string | null | undefined) {
   if (code === "convite_expirado") {
-    return "Este convite expirou. Peça um novo link para a oficina.";
+    return "Este convite venceu. Peça um link novo para a oficina.";
   }
   if (code === "convite_usado") {
-    return "Este convite já foi utilizado.";
+    return "Este convite já foi usado. Se foi por você, é só entrar.";
   }
   if (code === "convite_revogado") {
-    return "Este convite foi revogado.";
+    return "Este convite foi cancelado. Peça um link novo para a oficina.";
   }
   if (code === "convite_invalido") {
-    return "Link de convite inválido.";
+    return "Este convite não existe. Confira se o link veio inteiro.";
+  }
+  if (code === "convite_nao_conferido") {
+    return "Não consegui conferir o convite. Confira a internet e abra o link de novo.";
   }
   if (code === "convite") {
-    return "Cadastro disponível apenas por convite.";
+    return "Só cria conta quem tem convite. Peça o link para a oficina.";
   }
   return null;
 }

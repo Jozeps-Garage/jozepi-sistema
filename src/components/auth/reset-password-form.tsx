@@ -3,105 +3,77 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Aviso, LINK_DE_TEXTO } from "@/components/auth/moldura";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { CampoDeSenha } from "@/components/ui/campo-de-senha";
+import { mensagemDeErro } from "@/lib/auth/mensagens";
 import { createClient } from "@/lib/supabase/client";
 
 export function ResetPasswordForm() {
   const router = useRouter();
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [senha, setSenha] = useState("");
+  const [repetida, setRepetida] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [trocada, setTrocada] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-    setSuccess(null);
-
-    if (password.length < 6) {
-      setError("A senha precisa ter pelo menos 6 caracteres.");
+  async function enviar(evento: React.FormEvent) {
+    evento.preventDefault();
+    if (ocupado) return;
+    setErro(null);
+    if (senha.length < 6) {
+      setErro("A senha precisa ter pelo menos 6 caracteres.");
+      return;
+    }
+    if (senha !== repetida) {
+      setErro("As senhas não são iguais.");
       return;
     }
 
-    if (password !== confirmPassword) {
-      setError("As senhas não conferem.");
-      return;
+    setOcupado(true);
+    try {
+      const { error } = await createClient().auth.updateUser({ password: senha });
+      if (error) throw error;
+      // O link do e-mail já deixou a pessoa dentro: não há login para fazer.
+      setTrocada(true);
+      window.setTimeout(() => {
+        router.push("/");
+        router.refresh();
+      }, 1200);
+    } catch (falha) {
+      setErro(mensagemDeErro(falha, "Não consegui trocar a senha. Tente de novo."));
+      setOcupado(false);
     }
-
-    setLoading(true);
-
-    const supabase = createClient();
-    const { error: updateError } = await supabase.auth.updateUser({
-      password,
-    });
-
-    setLoading(false);
-
-    if (updateError) {
-      setError(updateError.message);
-      return;
-    }
-
-    setPassword("");
-    setConfirmPassword("");
-    setSuccess("Senha atualizada com sucesso. Redirecionando para o login...");
-
-    window.setTimeout(() => {
-      router.push("/login");
-      router.refresh();
-    }, 1200);
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
-      {error && (
-        <div className="rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger">
-          {error}
-        </div>
-      )}
-      {success && (
-        <div className="rounded-lg border border-success/20 bg-success/5 px-4 py-3 text-sm text-success">
-          {success}
-        </div>
-      )}
+    <form onSubmit={enviar} noValidate className="space-y-5">
+      {erro && <Aviso tom="erro">{erro}</Aviso>}
+      {trocada && <Aviso tom="certo">Senha trocada. Entrando…</Aviso>}
 
-      <Input
-        label="Nova senha"
-        type="password"
+      <CampoDeSenha
+        id="senha-nova"
+        label="Senha nova"
         placeholder="Mínimo 6 caracteres"
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
-        required
+        value={senha}
+        onChange={(evento) => setSenha(evento.target.value)}
         autoComplete="new-password"
-        minLength={6}
       />
-
-      <Input
-        label="Confirmar senha"
-        type="password"
-        placeholder="Repita a nova senha"
-        value={confirmPassword}
-        onChange={(event) => setConfirmPassword(event.target.value)}
-        required
+      <CampoDeSenha
+        id="senha-repetida"
+        label="Repita a senha"
+        value={repetida}
+        onChange={(evento) => setRepetida(evento.target.value)}
         autoComplete="new-password"
-        minLength={6}
       />
-
-      <Button type="submit" className="w-full" loading={loading}>
-        Salvar nova senha
-      </Button>
-
-      <p className="text-center text-sm text-muted">
-        Lembrou a senha?{" "}
-        <Link
-          href="/login"
-          className="font-medium text-primary hover:text-primary-hover"
-        >
-          Fazer login
+      <div>
+        <Button type="submit" className="w-full" loading={ocupado}>
+          Salvar senha
+        </Button>
+        <Link href="/login" className={`mt-2 ${LINK_DE_TEXTO}`}>
+          Voltar para entrar
         </Link>
-      </p>
+      </div>
     </form>
   );
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Cartao } from "@/components/settings/cartao";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { mensagemDeErro } from "@/lib/auth/mensagens";
 import { createClient } from "@/lib/supabase/client";
 
 type Step = "fechado" | "form" | "confirm";
@@ -85,7 +86,12 @@ export function TrocarSenha({ email }: { email: string }) {
       });
 
       if (signInError) {
-        setError("Senha atual incorreta.");
+        // Sem internet, a senha não está "incorreta".
+        setError(
+          signInError.code === "invalid_credentials"
+            ? "Senha atual incorreta."
+            : mensagemDeErro(signInError, "Não consegui conferir a senha. Tente de novo.")
+        );
         return;
       }
 
