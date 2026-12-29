@@ -20,7 +20,6 @@ import {
   ChartBar,
   ChartLine,
   ChartDonut,
-  ChartLineUp,
   Check,
   CheckCircle,
   FileText,
@@ -52,6 +51,7 @@ import type { SugestaoDespesa } from "@/lib/ia/nota";
 import { ConfirmPaidDialog, TransferDialog } from "@/components/finance/cashflow-dialogs";
 import { AccountsPanel, type AccountStatementLine } from "@/components/finance/accounts-panel";
 import { CategoryManagerDialog } from "@/components/finance/category-manager";
+import { MetricStrip } from "@/components/finance/metric-strip";
 import { UpcomingDuesSection } from "@/components/finance/upcoming-dues";
 import { CashflowProjectionPanel } from "@/components/finance/cashflow-projection";
 import {
@@ -554,11 +554,11 @@ interface DateRange {
   end: Date;
 }
 
-const tabs: { id: FinanceTab; label: string }[] = [
-  { id: "overview", label: "Visão Geral" },
+const tabs: { id: FinanceTab; label: string; short?: string }[] = [
+  { id: "overview", label: "Visão Geral", short: "Geral" },
   { id: "revenues", label: "Receitas" },
   { id: "expenses", label: "Despesas" },
-  { id: "fixedCosts", label: "Custos Fixos" },
+  { id: "fixedCosts", label: "Custos Fixos", short: "Fixos" },
   { id: "cash", label: "Caixa" },
 ];
 
@@ -1321,10 +1321,6 @@ function formatPercent(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(1).replace(".", ",")}%`;
 }
 
-function getInitial(value: string) {
-  return value.trim().slice(0, 1).toUpperCase() || "R";
-}
-
 function formatShortDate(date: string) {
   const parsed = parseLocalDate(date);
   const day = String(parsed.getDate()).padStart(2, "0");
@@ -1739,102 +1735,6 @@ async function fetchFinancialTransactionById(
   }
 
   throw new Error(lastError?.message ?? "Não foi possível carregar o lançamento.");
-}
-
-function SummaryCard({
-  title,
-  value,
-  detail,
-  icon,
-  tone,
-  valueTone,
-  onClick,
-}: {
-  title: string;
-  value: string;
-  detail?: string;
-  icon: React.ReactNode;
-  tone: "primary" | "success" | "danger" | "muted";
-  valueTone?: "success" | "danger";
-  onClick?: () => void;
-}) {
-  const toneStyles = {
-    primary: {
-      borderLeftColor: "var(--primary)",
-      icon: "bg-primary/10 text-primary",
-    },
-    success: {
-      borderLeftColor: "var(--finance-revenue)",
-      icon: "bg-[var(--finance-revenue-soft)] text-[var(--finance-revenue)]",
-    },
-    danger: {
-      borderLeftColor: "var(--danger)",
-      icon: "bg-danger/10 text-danger",
-    },
-    muted: {
-      borderLeftColor: "var(--muted)",
-      icon: "bg-muted/10 text-muted",
-    },
-  }[tone];
-  const valueClass =
-    valueTone === "success"
-      ? "text-success"
-      : valueTone === "danger"
-        ? "text-danger"
-        : "text-foreground";
-
-  const cardClassName =
-    "group relative w-full rounded-lg border border-l-4 border-border bg-card p-5 text-left shadow-card transition-all hover:-translate-y-0.5 hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
-  const ariaLabel = detail ? `${title}: ${detail}` : title;
-  const cardContent = (
-    <>
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-muted">{title}</p>
-          <p className={`mt-2 currency-display ${valueClass}`}>
-            {value}
-          </p>
-        </div>
-        <span
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${toneStyles.icon}`}
-        >
-          {icon}
-        </span>
-      </div>
-      {detail && (
-        <div
-          role="tooltip"
-          className="pointer-events-none absolute left-5 right-5 top-full z-30 mt-2 translate-y-1 rounded-lg border border-border bg-card shadow-card px-3 py-2 text-xs font-semibold text-foreground opacity-0 shadow-lg ring-1 ring-slate-900/5 transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100"
-        >
-          {detail}
-        </div>
-      )}
-    </>
-  );
-
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        style={{ borderLeftColor: toneStyles.borderLeftColor }}
-        className={`${cardClassName} cursor-pointer`}
-        aria-label={ariaLabel}
-      >
-        {cardContent}
-      </button>
-    );
-  }
-
-  return (
-    <div
-      style={{ borderLeftColor: toneStyles.borderLeftColor }}
-      className={cardClassName}
-      aria-label={ariaLabel}
-    >
-      {cardContent}
-    </div>
-  );
 }
 
 const INLINE_FILTER_EXIT_MS = 300;
@@ -2446,6 +2346,7 @@ function PaymentStatusSelect({
   onChange: (status: PaymentStatus) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [paraCima, setParaCima] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const current = getPaymentStatusOption(value);
   const display = overdue
@@ -2482,7 +2383,14 @@ function PaymentStatusSelect({
     <div ref={rootRef} className="relative shrink-0">
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          // Nas últimas linhas o menu abria atrás da barra de baixo do celular.
+          const area = rootRef.current?.getBoundingClientRect();
+          if (area) {
+            setParaCima(window.innerHeight - area.bottom < 260 && area.top > 200);
+          }
+          setOpen((prev) => !prev);
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label="Alterar status de pagamento"
@@ -2498,7 +2406,9 @@ function PaymentStatusSelect({
         <div
           role="listbox"
           aria-label="Status de pagamento"
-          className="absolute right-0 top-full z-40 mt-1.5 min-w-[9.5rem] overflow-hidden rounded-lg border border-border bg-card p-1 shadow-card-hover"
+          className={`absolute right-0 z-40 min-w-[9.5rem] overflow-hidden rounded-lg border border-border bg-card p-1 shadow-card-hover ${
+            paraCima ? "bottom-full mb-1.5" : "top-full mt-1.5"
+          }`}
         >
           {PAYMENT_STATUS_OPTIONS.map((option) => {
             const OptionIcon = option.icon;
@@ -2538,7 +2448,8 @@ function SortableHeader({
   onSort,
 }: {
   label: string;
-  icon: React.ComponentType<{ size?: number; weight?: "light"; "aria-hidden"?: boolean }>;
+  /** Sem ícone onde a largura só dá para o nome. */
+  icon?: React.ComponentType<{ size?: number; weight?: "light"; "aria-hidden"?: boolean }>;
   sortKey: TransactionSortKey;
   sort: TransactionSort | null;
   onSort: (key: TransactionSortKey) => void;
@@ -2553,7 +2464,9 @@ function SortableHeader({
       }`}
       aria-label={`Ordenar por ${label}`}
     >
-      <HeaderIcon size={13} weight={FINANCE_ICON_WEIGHT} aria-hidden />
+      {HeaderIcon && (
+        <HeaderIcon size={13} weight={FINANCE_ICON_WEIGHT} aria-hidden />
+      )}
       <span className="truncate">{label}</span>
       {active ? (
         sort?.direction === "asc" ? (
@@ -2766,7 +2679,7 @@ function TransactionList({
     return (
       <div className="w-full">
         {(filter || onSearchChange) && (
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-3">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             {onSearchChange ? (
               <FinanceSearchBox value={searchValue ?? ""} onChange={onSearchChange} />
             ) : (
@@ -2787,7 +2700,7 @@ function TransactionList({
   return (
     <div className="w-full">
       {(filter || onSearchChange) && (
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-3">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             {onSearchChange ? (
               <FinanceSearchBox value={searchValue ?? ""} onChange={onSearchChange} />
             ) : (
@@ -2807,7 +2720,7 @@ function TransactionList({
               // Em repouso é igual aos outros: o vermelho fica para o valor e
               // para quando o card está escolhido.
               idle: "border-border bg-card",
-              active: "border-danger bg-danger/10 ring-2 ring-danger/30",
+              active: "border-danger bg-danger/10",
             },
             {
               key: "settled",
@@ -2815,7 +2728,7 @@ function TransactionList({
               bucket: summary.settled,
               text: "text-success",
               idle: "border-border bg-card",
-              active: "border-success bg-success/10 ring-2 ring-success/30",
+              active: "border-success bg-success/10",
             },
             {
               key: "upcoming",
@@ -2823,7 +2736,7 @@ function TransactionList({
               bucket: summary.upcoming,
               text: "text-warning",
               idle: "border-border bg-card",
-              active: "border-warning bg-warning/10 ring-2 ring-warning/30",
+              active: "border-warning bg-warning/10",
             },
             {
               key: "all",
@@ -2831,7 +2744,7 @@ function TransactionList({
               bucket: summary.all,
               text: "text-foreground",
               idle: "border-border bg-card",
-              active: "border-primary bg-primary/5 ring-2 ring-primary/25",
+              active: "border-primary bg-primary/5",
             },
           ] as const
         ).map((card) => {
@@ -2852,24 +2765,47 @@ function TransactionList({
                   return current === card.key ? null : card.key;
                 })
               }
-              className={`rounded-lg border px-3 py-2.5 text-left transition-all disabled:cursor-default ${
-                card.text
+              className={`rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-default ${
+                // Zero em vermelho chamava para um problema que não existe.
+                card.bucket.count === 0 ? "text-muted" : card.text
               } ${selected ? card.active : `${card.idle} hover:border-foreground/20`}`}
             >
               <p className="label-caps text-muted">
                 {card.label} ({card.bucket.count})
               </p>
-              <p className="mt-0.5 text-base font-bold">
+              <p className="text-base font-semibold tabular-nums">
                 {formatCurrency(card.bucket.total)}
               </p>
             </button>
           );
         })}
       </div>
-      <div className="overflow-x-auto">
-        <div className={isExpense ? "min-w-[1120px]" : "min-w-[960px]"}>
+      {/* A tabela só aparece onde cabe inteira. Mais estreito que isso, cada
+          lançamento vira uma linha com o valor sempre à vista: rolando de lado,
+          o valor era justamente o que ficava escondido no celular. */}
+      <div className="@container rounded-[0.875rem] border border-border/65 bg-card shadow-card">
+        <div className="@5xl:overflow-x-auto">
+        <div className={isExpense ? "@5xl:min-w-[1060px]" : ""}>
+        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5 text-xs font-medium text-muted @5xl:hidden">
+          {(
+            [
+              ["Data", "date"],
+              ["Descrição", "description"],
+              ["Valor", "amount"],
+              ...(showPayment ? [["Status", "status"] as const] : []),
+            ] as const
+          ).map(([label, key]) => (
+            <SortableHeader
+              key={key}
+              label={label}
+              sortKey={key}
+              sort={sort}
+              onSort={toggleSort}
+            />
+          ))}
+        </div>
         <div
-          className="grid items-center gap-x-4 border-b border-border px-3 py-3 text-xs font-semibold text-muted"
+          className="hidden items-center gap-x-4 border-b border-border px-4 py-3 text-xs font-semibold text-muted @5xl:grid"
           style={{ gridTemplateColumns }}
         >
           <SortableHeader
@@ -3038,6 +2974,10 @@ function TransactionList({
                   },
                 ]
               : []),
+            // Só a tabela larga tem coluna para o número da nota.
+            ...(entry.invoiceNumber
+              ? [{ label: "Nota fiscal", value: entry.invoiceNumber }]
+              : []),
             { label: "Origem", value: originLabel },
           ];
           // Aberta, a linha e o painel viram um card só: o fundo é o mesmo e a
@@ -3062,11 +3002,52 @@ function TransactionList({
                 event.preventDefault();
                 setExpandedId(open ? null : entry.id);
               }}
-              className={`grid cursor-pointer items-center gap-x-4 px-3 py-3 transition-colors ${
+              className={`cursor-pointer px-4 py-3 transition-colors ${
                 open ? "" : "border-b border-border/70 hover:bg-background/70"
               } ${cardBackground}`}
-              style={{ gridTemplateColumns }}
             >
+              <div className={`@5xl:hidden ${nested ? "pl-3" : ""}`}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 truncate text-sm font-medium text-foreground">
+                    {displayTitle}
+                  </p>
+                  <span
+                    className={`shrink-0 text-sm font-semibold tabular-nums ${
+                      isRevenue ? "text-success" : "text-danger"
+                    }`}
+                  >
+                    {formatCurrency(entry.amount)}
+                  </span>
+                </div>
+                <div className="mt-0.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0 text-xs text-muted">
+                    <p className="truncate">
+                      {nested && entry.installmentNumber
+                        ? `Parcela ${entry.installmentNumber} de ${entry.installmentTotal}`
+                        : displaySubtitle ??
+                          (isExpense ? entry.supplierName : null) ??
+                          entry.category}
+                    </p>
+                    <p className={`truncate ${overdue ? "font-semibold text-danger" : ""}`}>
+                      {sideLabel} {formatCardDate(rowDate)}
+                      {accountName ? ` · ${accountName}` : ""}
+                    </p>
+                  </div>
+                  {showPayment && (
+                    <div onClick={(event) => event.stopPropagation()}>
+                      <PaymentStatusSelect
+                        value={entry.paymentStatus}
+                        overdue={overdue}
+                        onChange={(status) => onChangePaymentStatus?.(entry, status)}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div
+                className="hidden items-center gap-x-4 @5xl:grid"
+                style={{ gridTemplateColumns }}
+              >
               <div className="flex min-w-0 items-center gap-2 text-xs font-semibold">
                 <span className="flex shrink-0 items-center gap-1.5 text-muted">
                   {open ? (
@@ -3195,11 +3176,12 @@ function TransactionList({
                   <span className="text-xs font-semibold text-muted">-</span>
                 )}
               </div>
+              </div>
             </article>
             {open && (
               <div
                 ref={isEditing ? editRowRef : undefined}
-                className={`border-b border-border px-3 pb-4 ${cardBackground} ${
+                className={`border-b border-border px-4 pb-4 ${cardBackground} ${
                   nested ? "pl-7" : ""
                 }`}
               >
@@ -3262,7 +3244,7 @@ function TransactionList({
                         </div>
                       )
                     )}
-                    {(onEditTransaction || nfse || canEmitNfse) && (
+                    {(onEditTransaction || onDeleteTransaction || nfse || canEmitNfse) && (
                       <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
                         {nfse ? (
                           // Nota já existe: o que serve agora é o documento,
@@ -3315,6 +3297,17 @@ function TransactionList({
                             </button>
                           )
                         )}
+                        {/* Na linha estreita não há lixeira: apagar fica aqui. */}
+                        {onDeleteTransaction && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTransaction(entry)}
+                            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-danger transition-colors hover:bg-danger/10 @5xl:hidden"
+                          >
+                            <Trash size={14} weight={FINANCE_ICON_WEIGHT} aria-hidden />
+                            Apagar
+                          </button>
+                        )}
                         {onEditTransaction && (
                           <button
                             type="button"
@@ -3344,9 +3337,9 @@ function TransactionList({
               return (
                 <div
                   key={`header-${row.key}`}
-                  className="border-b border-border bg-background/60 px-3 py-2"
+                  className="border-b border-border bg-background/60 px-4 py-2"
                 >
-                  <span className="text-[12px] font-bold text-muted capitalize">
+                  <span className="block text-[12px] font-semibold text-muted first-letter:uppercase">
                     {row.label}
                   </span>
                 </div>
@@ -3364,63 +3357,14 @@ function TransactionList({
                   todayKeyValue
                 )
               );
-              return (
-                <button
-                  key={`group-${row.groupId}`}
-                  type="button"
-                  onClick={() =>
-                    setExpandedGroups((prev) => ({
-                      ...prev,
-                      [row.groupId]: prev[row.groupId] === false,
-                    }))
-                  }
-                  className={`grid w-full items-center gap-x-4 border-b border-border px-3 py-3 text-left transition-colors hover:bg-background/70 ${
-                    hasOverdue ? "bg-danger/5" : "bg-background/50"
-                  }`}
-                  style={{ gridTemplateColumns }}
-                >
-                          <div
-                    className={`flex items-center gap-1.5 text-xs font-semibold ${
-                      hasOverdue ? "text-danger" : "text-muted"
-                    }`}
-                  >
-                    {expanded ? (
-                      <CaretDown size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
-                    ) : (
-                      <CaretRight size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
-                    )}
-                    {row.groupEntries[0]
-                      ? formatCardDate(settlementDate(row.groupEntries[0]))
-                      : ""}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-foreground">
-                      {title} ({total}x)
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {/* O filtro pode esconder parcelas do grupo. Contar as
-                          visíveis como se fossem todas dizia "1/1 pagas" ao
-                          lado de um "(3x)". */}
-                      {paidCount}/{row.groupEntries.length} pagas
-                      {row.groupEntries.length < total
-                        ? ` · ${total - row.groupEntries.length} fora do filtro`
-                        : ""}
-                      {hasOverdue ? " · parcela vencida" : ""}
-                    </p>
-                  </div>
-                  {isExpense && (
-                    <div className="min-w-0 truncate text-sm text-muted">
-                      {row.groupEntries[0]?.invoiceNumber || "-"}
-                    </div>
-                  )}
-                  <div className="text-sm font-medium text-foreground">
-                    {row.groupEntries[0]?.supplierName ?? "-"}
-                  </div>
-                  {isExpense && (
-                    <div className="text-center text-sm text-muted">{total}x</div>
-                  )}
-                  <div className="text-sm font-bold text-danger">{formatCurrency(amount)}</div>
-                  {showPayment && <span />}
+              // O filtro pode esconder parcelas do grupo. Contar as visíveis como
+              // se fossem todas dizia "1/1 pagas" ao lado de um "(3x)".
+              const resumoDoGrupo = `${paidCount}/${row.groupEntries.length} pagas${
+                row.groupEntries.length < total
+                  ? ` · ${total - row.groupEntries.length} fora do filtro`
+                  : ""
+              }${hasOverdue ? " · parcela vencida" : ""}`;
+              const acoesDoGrupo = (
                   <span className="flex items-center justify-end gap-0.5">
                     {onEditGroup && (
                       <span
@@ -3467,6 +3411,85 @@ function TransactionList({
                       </span>
                     )}
                   </span>
+              );
+              return (
+                <button
+                  key={`group-${row.groupId}`}
+                  type="button"
+                  onClick={() =>
+                    setExpandedGroups((prev) => ({
+                      ...prev,
+                      [row.groupId]: prev[row.groupId] === false,
+                    }))
+                  }
+                  className={`block w-full border-b border-border px-4 py-3 text-left transition-colors hover:bg-background/70 ${
+                    hasOverdue ? "bg-danger/5" : "bg-background/50"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-3 @5xl:hidden">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                        <span className="shrink-0 text-muted">
+                          {expanded ? (
+                            <CaretDown size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
+                          ) : (
+                            <CaretRight size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
+                          )}
+                        </span>
+                        <span className="truncate">
+                          {title} ({total}x)
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted">{resumoDoGrupo}</p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end">
+                      <span className="text-sm font-semibold tabular-nums text-danger">
+                        {formatCurrency(amount)}
+                      </span>
+                      {acoesDoGrupo}
+                    </div>
+                  </div>
+                  <div
+                    className="hidden items-center gap-x-4 @5xl:grid"
+                    style={{ gridTemplateColumns }}
+                  >
+                          <div
+                    className={`flex items-center gap-1.5 text-xs font-semibold ${
+                      hasOverdue ? "text-danger" : "text-muted"
+                    }`}
+                  >
+                    {expanded ? (
+                      <CaretDown size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
+                    ) : (
+                      <CaretRight size={12} weight={FINANCE_ICON_WEIGHT} aria-hidden />
+                    )}
+                    {row.groupEntries[0]
+                      ? formatCardDate(settlementDate(row.groupEntries[0]))
+                      : ""}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {title} ({total}x)
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {resumoDoGrupo}
+                    </p>
+                  </div>
+                  {isExpense && (
+                    <div className="min-w-0 truncate text-sm text-muted">
+                      {row.groupEntries[0]?.invoiceNumber || "-"}
+                    </div>
+                  )}
+                  <div className="text-sm font-medium text-foreground">
+                    {row.groupEntries[0]?.supplierName ?? "-"}
+                  </div>
+                  {isExpense && (
+                    <div className="text-center text-sm text-muted">{total}x</div>
+                  )}
+                  <div className="text-sm font-bold text-danger">{formatCurrency(amount)}</div>
+                  {showPayment && <span />}
+                  {acoesDoGrupo}
+                  </div>
                 </button>
               );
             }
@@ -3478,6 +3501,7 @@ function TransactionList({
             Nenhum lançamento neste filtro.
           </p>
         )}
+        </div>
         </div>
       </div>
       {totalPages > 1 && (
@@ -4205,8 +4229,11 @@ function TransactionFormCard({
                         }
                       />
                     </div>
-                    <div className="flex items-end gap-2">
-                      <div className="w-20">
+                    {/* No celular os quatro campos não cabem lado a lado sem
+                        cortar o valor: ML, Qtd e a lixeira em cima, os dois
+                        valores embaixo, meio a meio. */}
+                    <div className="flex flex-wrap items-end gap-2 sm:flex-nowrap">
+                      <div className="order-1 min-w-0 flex-1 basis-20 sm:order-none sm:w-20 sm:flex-none sm:basis-auto">
                         <Input
                           id={`item-${item.uiKey}-ml`}
                           label="ML"
@@ -4220,7 +4247,7 @@ function TransactionFormCard({
                           compact
                         />
                       </div>
-                      <div className="w-16">
+                      <div className="order-2 min-w-0 flex-1 basis-20 sm:order-none sm:w-16 sm:flex-none sm:basis-auto">
                         <Input
                           id={`item-${item.uiKey}-qtd`}
                           label="Qtd"
@@ -4235,7 +4262,7 @@ function TransactionFormCard({
                       {/* Mais largo que os vizinhos: "Valor unitário" por
                           extenso não cabe em 7rem sem quebrar em duas linhas,
                           e a linha toda é alinhada pela base dos campos. */}
-                      <div className="w-36">
+                      <div className="order-4 min-w-0 basis-[calc(50%-0.25rem)] sm:order-none sm:w-36 sm:basis-auto">
                         <Input
                           id={`item-${item.uiKey}-valor`}
                           label="Valor unitário"
@@ -4249,7 +4276,7 @@ function TransactionFormCard({
                           className="pl-9"
                         />
                       </div>
-                      <div className="w-32">
+                      <div className="order-5 min-w-0 basis-[calc(50%-0.25rem)] sm:order-none sm:w-32 sm:basis-auto">
                         <ItemTotalInput
                           id={`item-${item.uiKey}-total`}
                           quantity={quantity}
@@ -4262,7 +4289,7 @@ function TransactionFormCard({
                       <button
                         type="button"
                         onClick={() => removeItem(item.uiKey)}
-                        className="mb-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-danger transition-colors hover:bg-danger/10"
+                        className="order-3 mb-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-danger transition-colors hover:bg-danger/10 sm:order-none"
                         aria-label={`Remover ${item.description || "item"}`}
                         title="Remover item"
                       >
@@ -7331,13 +7358,7 @@ export function FinancePage() {
 
   return (
     <div
-      className="space-y-6"
-      style={
-        {
-          "--finance-revenue": "#16a34a",
-          "--finance-revenue-soft": "rgba(22, 163, 74, 0.12)",
-        } as React.CSSProperties
-      }
+      className="space-y-4 sm:space-y-5"
     >
       {error && (
         <div className="rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger">
@@ -7345,63 +7366,57 @@ export function FinancePage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard
-          title="Receita do mês"
-          value={formatCurrency(monthRevenueTotal)}
-          detail="OS concluídas + lançamentos manuais"
-          icon={<TrendUp size={24} weight={FINANCE_ICON_WEIGHT} aria-hidden />}
-          tone="success"
-          onClick={() => setActiveTab("revenues")}
-        />
-        <SummaryCard
-          title="Despesas do mês"
-          value={formatCurrency(monthExpenseTotal)}
-          detail="Gastos lançados"
-          icon={<TrendDown size={24} weight={FINANCE_ICON_WEIGHT} aria-hidden />}
-          tone="danger"
-          onClick={() => setActiveTab("expenses")}
-        />
-        <SummaryCard
-          title="Lucro líquido"
-          value={formatCurrency(monthProfit)}
-          detail="Receita menos despesas"
-          icon={<Wallet size={24} weight={FINANCE_ICON_WEIGHT} aria-hidden />}
-          tone="primary"
-          valueTone={monthProfit >= 0 ? "success" : "danger"}
-          onClick={() => setActiveTab("overview")}
-        />
-        <SummaryCard
-          title="Comparativo"
-          value={formatPercent(monthGrowth)}
-          detail="Vs. mês anterior"
-          icon={<ChartLineUp size={24} weight={FINANCE_ICON_WEIGHT} aria-hidden />}
-          tone="muted"
-          valueTone={growthPositive ? "success" : "danger"}
-          onClick={() => setActiveTab("overview")}
-        />
-      </div>
+      <MetricStrip
+        metrics={[
+          {
+            label: "Receita do mês",
+            value: formatCurrency(monthRevenueTotal),
+            title: "OS concluídas + lançamentos manuais",
+            onClick: () => setActiveTab("revenues"),
+          },
+          {
+            label: "Despesas do mês",
+            value: formatCurrency(monthExpenseTotal),
+            title: "Gastos lançados",
+            onClick: () => setActiveTab("expenses"),
+          },
+          {
+            label: "Lucro líquido",
+            value: formatCurrency(monthProfit),
+            title: "Receita menos despesas",
+            danger: monthProfit < 0,
+            onClick: () => setActiveTab("overview"),
+          },
+          {
+            label: "Vs. mês anterior",
+            value: formatPercent(monthGrowth),
+            title: "Lucro deste mês comparado ao do mês passado",
+            danger: !growthPositive,
+            onClick: () => setActiveTab("overview"),
+          },
+        ]}
+      />
 
-      <div className="rounded-lg border border-border bg-card shadow-card p-1.5 shadow-card">
-        {/* Cabem quantas couberem numa linha só: a escada fixa de colunas era
-            para sete abas e deixava a Caixa sozinha embaixo depois que
-            sobraram cinco. */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-1.5">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`min-h-11 rounded-lg px-3 py-2 text-sm font-semibold transition-all ${
-                activeTab === tab.id
-                  ? "bg-primary text-white shadow-card"
-                  : "text-muted hover:bg-background hover:text-foreground hover:shadow-card"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+      {/* Uma linha só em qualquer tela, sem arrastar: no celular os nomes
+          compridos encurtam para as cinco caberem. */}
+      <div className="flex gap-0.5 rounded-[0.875rem] border border-border/65 bg-card p-1 shadow-card sm:gap-1">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            aria-pressed={activeTab === tab.id}
+            aria-label={tab.label}
+            className={`min-h-10 min-w-0 flex-auto rounded-[0.625rem] px-1.5 text-xs font-medium transition-colors sm:flex-1 sm:px-3 sm:text-sm ${
+              activeTab === tab.id
+                ? "bg-primary text-white"
+                : "text-muted hover:bg-background hover:text-foreground"
+            }`}
+          >
+            <span className="sm:hidden">{tab.short ?? tab.label}</span>
+            <span className="hidden sm:inline">{tab.label}</span>
+          </button>
+        ))}
       </div>
 
       {loading ? (
@@ -7411,8 +7426,8 @@ export function FinancePage() {
       ) : (
         <>
           {activeTab === "overview" && (
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-              <div className="space-y-6">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+              <div className="min-w-0 space-y-4">
                 <UpcomingDuesSection
                   items={upcomingDueItems}
                   today={dateKey(today)}
@@ -7422,12 +7437,9 @@ export function FinancePage() {
                   }}
                 />
 
-                <section className="rounded-lg border border-border bg-card shadow-card p-5 shadow-card">
+                <section className="card-surface">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span className="icon-chip h-10 w-10 bg-success/12 text-success">
-                        <ChartBar size={20} weight={FINANCE_ICON_WEIGHT} aria-hidden />
-                      </span>
+                    <div>
                       <div>
                         <h2 className="section-title">
                           Receita vs despesa
@@ -7508,59 +7520,34 @@ export function FinancePage() {
               <button
                 type="button"
                 onClick={() => setActiveTab("revenues")}
-                className="w-full cursor-pointer rounded-lg border border-border bg-card p-5 text-left shadow-card transition-all hover:-translate-y-0.5 hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                className="card-surface block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                 aria-label="Ver todas as receitas"
               >
-                <h2 className="section-title">
-                  Últimas receitas
-                </h2>
-                <div className="mt-4 divide-y divide-border overflow-hidden rounded-lg border border-border bg-background shadow-card/50">
-                  {revenueEntries.slice(0, 5).map((entry) => {
-                    const displayName = entry.clientName ?? "Receita manual";
-                    const displayDetail =
-                      entry.kind === "automatic" && entry.serviceName
-                        ? entry.serviceName
-                        : entry.description;
-                    const badgeLabel =
-                      entry.kind === "automatic" ? entry.category : "Manual";
-
-                    return (
+                <h2 className="section-title">Últimas receitas</h2>
+                <div className="mt-2 divide-y divide-border">
+                  {revenueEntries.slice(0, 5).map((entry) => (
                     <div
                       key={entry.id}
-                      className="flex items-center justify-between gap-3 bg-card/70 px-4 py-3 transition-colors hover:bg-card"
+                      className="flex items-center justify-between gap-3 py-2.5 last:pb-0"
                     >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1a2744] text-sm font-bold text-white">
-                          {getInitial(displayName)}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate text-sm font-semibold text-foreground">
-                              {displayName}
-                            </p>
-                            <span
-                              className={`rounded-full px-2.5 py-1 text-[12px] font-bold ${
-                                entry.kind === "automatic"
-                                  ? "bg-success/10 text-success"
-                                  : "bg-primary/10 text-primary"
-                              }`}
-                            >
-                              {badgeLabel}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 truncate text-xs text-muted">
-                            {displayDetail} • {formatShortDate(entry.date)}
-                          </p>
-                        </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">
+                          {entry.clientName ?? "Receita manual"}
+                        </p>
+                        <p className="truncate text-xs text-muted">
+                          {formatShortDate(entry.date)} ·{" "}
+                          {entry.kind === "automatic" && entry.serviceName
+                            ? entry.serviceName
+                            : entry.description}
+                        </p>
                       </div>
-                      <span className="shrink-0 text-sm font-bold text-success">
+                      <span className="shrink-0 text-sm font-semibold tabular-nums text-success">
                         {formatCurrency(entry.amount)}
                       </span>
                     </div>
-                    );
-                  })}
+                  ))}
                   {revenueEntries.length === 0 && (
-                    <p className="bg-background px-4 py-6 text-center text-sm text-muted">
+                    <p className="py-2 text-sm text-muted">
                       Nenhuma receita registrada.
                     </p>
                   )}
@@ -7572,13 +7559,13 @@ export function FinancePage() {
           )}
 
           {activeTab === "revenues" && (
-            <div className="space-y-5">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                <div>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
                   <h2 className="section-title">
                     Receitas
                   </h2>
-                  <p className="mt-1 text-sm text-muted">
+                  <p className="mt-1 hidden text-sm text-muted sm:block">
                     Consulte receitas da agenda e lançamentos manuais.
                   </p>
                 </div>
@@ -7590,7 +7577,7 @@ export function FinancePage() {
                     setShowRevenueForm(true);
                     setRevenueError(null);
                   }}
-                  className="w-full sm:w-auto"
+                  className="min-h-10 shrink-0 px-3 py-2 text-sm sm:px-4"
                 >
                   <Plus size={16} weight={FINANCE_ICON_WEIGHT} aria-hidden />
                   Nova receita
@@ -7688,13 +7675,13 @@ export function FinancePage() {
           )}
 
           {activeTab === "expenses" && (
-            <div className="space-y-5">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                <div>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
                   <h2 className="section-title">
                     Despesas
                   </h2>
-                  <p className="mt-1 text-sm text-muted">
+                  <p className="mt-1 hidden text-sm text-muted sm:block">
                     Consulte gastos e registre novos lançamentos manuais.
                   </p>
                 </div>
@@ -7706,7 +7693,7 @@ export function FinancePage() {
                     setShowExpenseForm(true);
                     setExpenseError(null);
                   }}
-                  className="w-full sm:w-auto"
+                  className="min-h-10 shrink-0 px-3 py-2 text-sm sm:px-4"
                 >
                   <Plus size={16} weight={FINANCE_ICON_WEIGHT} aria-hidden />
                   Nova despesa
@@ -7827,48 +7814,15 @@ export function FinancePage() {
           )}
 
           {activeTab === "fixedCosts" && (
-            <div className="space-y-5">
-              <div>
-                <h2 className="section-title">
-                  Custos Fixos
-                </h2>
-                <p className="mt-1 text-sm text-muted">
-                  Custo fixo lança sozinho no dia. Estimado pede o valor na hora do
-                  lançamento.
-                </p>
-              </div>
-
-              <div className="grid max-w-3xl grid-cols-1 gap-3 md:grid-cols-2">
-                <div className="rounded-lg border border-border bg-card shadow-card px-4 py-3 shadow-card">
-                  <p className="text-xs font-semibold text-muted">
-                    Total mensal
-                  </p>
-                  <p className="mt-1 text-xl font-bold text-foreground">
-                    {formatCurrency(fixedMonthlyTotal)}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="section-title">Custos Fixos</h2>
+                  <p className="mt-1 hidden text-sm text-muted sm:block">
+                    Custo fixo lança sozinho no dia. Estimado pede o valor na hora
+                    do lançamento.
                   </p>
                 </div>
-                <div className="rounded-lg border border-border bg-card shadow-card px-4 py-3 shadow-card">
-                  <p className="text-xs font-semibold text-muted">
-                    Custo fixo por serviço
-                  </p>
-                  <p className="mt-1 text-xl font-bold text-danger">
-                    {formatCurrency(fixedCostPerService)}
-                  </p>
-                  <p className="mt-1 text-xs font-semibold text-muted">
-                    O total mensal dividido por {monthlyServiceCount}{" "}
-                    {monthlyServiceCount === 1 ? "serviço" : "serviços"} no mês
-                  </p>
-                  <p className="mt-2 border-t border-border pt-2 text-xs text-muted">
-                    Com todas as despesas do mês:{" "}
-                    <strong className="font-semibold text-foreground">
-                      {formatCurrency(costPerService)}
-                    </strong>{" "}
-                    por serviço
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex justify-end">
                 <Button
                   type="button"
                   variant="primary"
@@ -7878,12 +7832,33 @@ export function FinancePage() {
                     setFixedCostError(null);
                     setShowFixedCostForm(true);
                   }}
-                  className="w-full sm:w-auto"
+                  className="min-h-10 shrink-0 px-3 py-2 text-sm sm:px-4"
                 >
                   <Plus size={16} weight={FINANCE_ICON_WEIGHT} aria-hidden />
                   Novo custo
                 </Button>
               </div>
+
+              <MetricStrip
+                celular="linhas"
+                metrics={[
+                  {
+                    label: "Total mensal",
+                    value: formatCurrency(fixedMonthlyTotal),
+                  },
+                  {
+                    label: "Custo fixo por serviço",
+                    value: formatCurrency(fixedCostPerService),
+                    hint: `${monthlyServiceCount} ${
+                      monthlyServiceCount === 1 ? "serviço" : "serviços"
+                    } no mês`,
+                  },
+                  {
+                    label: "Todas as despesas por serviço",
+                    value: formatCurrency(costPerService),
+                  },
+                ]}
+              />
 
               {showFixedCostForm && (
                 <form
@@ -7999,10 +7974,10 @@ export function FinancePage() {
                 </form>
               )}
 
-              <div className="w-full overflow-x-auto">
-                <div className="min-w-[40rem]">
+              <div className="@container rounded-[0.875rem] border border-border/65 bg-card shadow-card">
+                <div>
                   <div
-                    className="grid items-center gap-x-4 border-b border-border px-3 py-3 text-xs font-semibold text-muted"
+                    className="hidden items-center gap-x-4 border-b border-border px-4 py-3 text-xs font-semibold text-muted @3xl:grid"
                     style={{ gridTemplateColumns: FIXED_COST_GRID_COLUMNS }}
                   >
                     <span>Nome</span>
@@ -8036,41 +8011,7 @@ export function FinancePage() {
                         launchDrafts[cost.id] ??
                         (launchHint > 0 ? formatMoneyInput(launchHint) : "");
 
-                      return (
-                      <article
-                        key={cost.id}
-                        className="grid items-center gap-x-4 border-b border-border/70 px-3 py-3 transition-colors hover:bg-background/70"
-                        style={{ gridTemplateColumns: FIXED_COST_GRID_COLUMNS }}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate text-sm font-semibold text-foreground">
-                              {cost.name}
-                            </p>
-                            {pendingLaunch && (
-                              <span className="rounded-full bg-warning/10 px-2.5 py-1 text-[12px] font-semibold text-warning">
-                                A lançar
-                              </span>
-                            )}
-                          </div>
-                          {cost.notes && (
-                            <p className="mt-1 truncate text-xs text-muted">
-                              {cost.notes}
-                            </p>
-                          )}
-                          {launchErrors[cost.id] && (
-                            <p className="mt-1 text-xs text-danger">
-                              {launchErrors[cost.id]}
-                            </p>
-                          )}
-                        </div>
-                        <p className="text-sm font-medium text-foreground">
-                          {cost.kind === "real" ? "Fixo" : "Estimado"}
-                        </p>
-                        <p className="text-sm font-medium text-foreground">
-                          {cost.payment_day ? `Dia ${cost.payment_day}` : "—"}
-                        </p>
-                        {pendingLaunch ? (
+                      const valorDoCusto = pendingLaunch ? (
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <div className="relative min-w-0 flex-1">
@@ -8107,7 +8048,7 @@ export function FinancePage() {
                               {pendingLaunch.monthLabel}
                             </p>
                           </div>
-                        ) : (
+                      ) : (
                           <p className="text-sm font-bold text-foreground">
                             {cost.kind === "estimated"
                               ? launchedThisMonth
@@ -8119,7 +8060,8 @@ export function FinancePage() {
                                   : "Aguardando"
                               : formatCurrency(toCurrencyNumber(cost.amount))}
                           </p>
-                        )}
+                      );
+                      const statusDoCusto = (
                         <button
                           type="button"
                           onClick={() => void handleToggleFixedCost(cost)}
@@ -8131,6 +8073,8 @@ export function FinancePage() {
                         >
                           {cost.active ? "Ativo" : "Inativo"}
                         </button>
+                      );
+                      const acoesDoCusto = (
                         <div className="flex justify-end gap-2">
                           <button
                             type="button"
@@ -8150,6 +8094,82 @@ export function FinancePage() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
+                        </div>
+                      );
+
+                      return (
+                      <article
+                        key={cost.id}
+                        className="border-b border-border/70 px-4 py-3 transition-colors last:border-b-0 hover:bg-background/70"
+                      >
+                        <div className="@3xl:hidden">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium text-foreground">
+                                {cost.name}
+                              </p>
+                              <p className="truncate text-xs text-muted">
+                                {cost.kind === "real" ? "Fixo" : "Estimado"}
+                                {cost.payment_day ? ` · Dia ${cost.payment_day}` : ""}
+                                {cost.notes ? ` · ${cost.notes}` : ""}
+                              </p>
+                            </div>
+                            <div className={pendingLaunch ? "w-36 shrink-0" : "shrink-0"}>
+                              {valorDoCusto}
+                            </div>
+                          </div>
+                          {launchErrors[cost.id] && (
+                            <p className="mt-1 text-xs text-danger">
+                              {launchErrors[cost.id]}
+                            </p>
+                          )}
+                          <div className="mt-1 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              {statusDoCusto}
+                              {pendingLaunch && (
+                                <span className="text-xs font-medium text-warning">
+                                  A lançar
+                                </span>
+                              )}
+                            </div>
+                            {acoesDoCusto}
+                          </div>
+                        </div>
+                        <div
+                          className="hidden items-center gap-x-4 @3xl:grid"
+                          style={{ gridTemplateColumns: FIXED_COST_GRID_COLUMNS }}
+                        >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate text-sm font-semibold text-foreground">
+                              {cost.name}
+                            </p>
+                            {pendingLaunch && (
+                              <span className="rounded-full bg-warning/10 px-2.5 py-1 text-[12px] font-semibold text-warning">
+                                A lançar
+                              </span>
+                            )}
+                          </div>
+                          {cost.notes && (
+                            <p className="mt-1 truncate text-xs text-muted">
+                              {cost.notes}
+                            </p>
+                          )}
+                          {launchErrors[cost.id] && (
+                            <p className="mt-1 text-xs text-danger">
+                              {launchErrors[cost.id]}
+                            </p>
+                          )}
+                        </div>
+                        <p className="text-sm font-medium text-foreground">
+                          {cost.kind === "real" ? "Fixo" : "Estimado"}
+                        </p>
+                        <p className="text-sm font-medium text-foreground">
+                          {cost.payment_day ? `Dia ${cost.payment_day}` : "—"}
+                        </p>
+                        {valorDoCusto}
+                        {statusDoCusto}
+                        {acoesDoCusto}
                         </div>
                       </article>
                       );

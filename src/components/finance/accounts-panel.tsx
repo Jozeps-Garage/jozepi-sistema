@@ -408,27 +408,37 @@ export function AccountsPanel({
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="section-title">Caixa</h2>
-          <p className="mt-1 text-sm text-muted">
+          <p className="mt-1 hidden text-sm text-muted sm:block">
             Saldo das contas, extrato e projeção do que está por vir.
             Transferências não entram no DRE.
           </p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button type="button" variant="secondary" onClick={onOpenTransfer}>
+        <div className="flex shrink-0 gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onOpenTransfer}
+            className="min-h-10 px-3 py-2 text-sm sm:px-4"
+          >
             Transferir
           </Button>
-          <Button type="button" variant="primary" onClick={startCreating}>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={startCreating}
+            className="min-h-10 px-3 py-2 text-sm sm:px-4"
+          >
             <Plus size={16} weight={ICON_WEIGHT} aria-hidden />
             Nova conta
           </Button>
         </div>
       </div>
 
-      <div className="rounded-lg border border-border bg-card p-5 shadow-card">
+      <div className="card-surface">
         <p className="label-caps text-muted">Saldo total</p>
         <p className="mt-1 currency-display text-foreground">{formatCurrency(activeTotal)}</p>
         <p className="mt-1 text-xs text-muted">Soma das contas ativas</p>
@@ -487,7 +497,7 @@ export function AccountsPanel({
         </form>
       )}
 
-      <div className="overflow-hidden rounded-lg border border-border bg-card shadow-card">
+      <div className="overflow-hidden rounded-[0.875rem] border border-border/65 bg-card shadow-card">
         {accounts.length === 0 ? (
           <p className="px-4 py-10 text-center text-sm text-muted">
             Nenhuma conta cadastrada. Aplique a migration 030_financial_accounts.sql.
@@ -495,16 +505,18 @@ export function AccountsPanel({
         ) : (
           <ul className="divide-y divide-border">
             {accounts.map((account) => (
-              // Estreito: o nome ocupa a linha inteira e saldo e ações descem
-              // para a segunda. Largo: tudo na mesma linha.
+              // Estreito: nome e saldo em cima, tipo e ações embaixo. Largo: tudo
+              // na mesma linha. O botão do nome se estica por baixo da linha
+              // inteira, então tocar em qualquer lugar abre o extrato.
               <li
                 key={account.id}
-                className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3"
+                className="relative items-center gap-x-3 px-4 py-2.5 transition-colors hover:bg-background/70 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto]"
               >
+                <div className="flex items-baseline justify-between gap-3 sm:contents">
                 <button
                   type="button"
                   onClick={() => onSelectAccount(account.id)}
-                  className="min-w-0 flex-1 text-left"
+                  className="min-w-0 text-left after:absolute after:inset-0"
                 >
                   <p className="truncate text-sm font-semibold text-foreground">
                     {account.name}
@@ -521,15 +533,16 @@ export function AccountsPanel({
                       <span className="ml-2 text-[12px] font-semibold text-muted">Inativa</span>
                     ) : null}
                   </p>
-                  <p className="text-xs text-muted">
-                    {FINANCIAL_ACCOUNT_TYPE_LABEL[account.type]}
-                  </p>
                 </button>
-                <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
-                  <p className="text-sm font-bold tabular-nums text-foreground">
-                    {formatCurrency(balances[account.id] ?? 0)}
-                  </p>
-                  <div className="flex items-center gap-1">
+                <p className="shrink-0 text-right text-sm font-semibold tabular-nums text-foreground sm:col-start-2 sm:row-span-2 sm:row-start-1">
+                  {formatCurrency(balances[account.id] ?? 0)}
+                </p>
+                </div>
+                <div className="flex items-center justify-between gap-3 sm:contents">
+                <p className="text-xs text-muted sm:col-start-1 sm:row-start-2">
+                  {FINANCIAL_ACCOUNT_TYPE_LABEL[account.type]}
+                </p>
+                <div className="relative -mr-2 flex items-center justify-end gap-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:min-w-52">
                     {!account.is_default && account.active && (
                       <button
                         type="button"
@@ -559,15 +572,14 @@ export function AccountsPanel({
                     >
                       <Trash size={16} weight={ICON_WEIGHT} />
                     </button>
-                    <Button
+                    <button
                       type="button"
-                      variant="secondary"
                       onClick={() => void onToggleActive(account)}
-                      className="min-h-9 px-3 text-sm"
+                      className="min-w-[4.75rem] rounded-lg px-2 py-2 text-xs font-medium text-muted transition-colors hover:bg-background hover:text-foreground"
                     >
                       {account.active ? "Desativar" : "Ativar"}
-                    </Button>
-                  </div>
+                    </button>
+                </div>
                 </div>
               </li>
             ))}

@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChartLineUp, WarningCircle } from "@phosphor-icons/react";
+import { WarningCircle } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { MetricStrip } from "@/components/finance/metric-strip";
 import { dueRelativeLabel, isOpenPaymentStatus } from "@/lib/finance/due";
 import {
   balanceSeries,
@@ -218,7 +218,7 @@ function OpenItemRow({
         </span>
         <Button
           type="button"
-          variant="primary"
+          variant="success"
           onClick={() => onMarkPaid(item)}
           className="h-7 min-h-0 px-2.5 py-0 text-[12px]"
         >
@@ -323,7 +323,7 @@ export function CashflowProjectionPanel({
   const hasPartial = openItems.some((item) => item.paymentStatus === "parcial");
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div>
         <h3 className="section-title">Projeção</h3>
         <p className="mt-1 text-sm text-muted">
@@ -332,45 +332,23 @@ export function CashflowProjectionPanel({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {kpis.map((kpi) => {
+      <MetricStrip
+        celular="linhas"
+        metrics={kpis.map((kpi) => {
           // O saldo atual já está logo acima, no card de saldo total: aqui
           // vale mais quanto ele muda do que repetir o mesmo número três vezes.
           const delta = roundCents(kpi.value - realizedToday);
-          return (
-            <article
-              key={kpi.days}
-              className="rounded-lg border border-dashed border-premium/40 bg-card p-5 shadow-card"
-            >
-              <p className="label-caps text-premium-ink">Projetado · {kpi.days} dias</p>
-              <p
-                className={`mt-2 currency-display ${
-                  kpi.value >= 0 ? "text-foreground" : "text-danger"
-                }`}
-              >
-                {formatCurrency(kpi.value)}
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                {delta === 0 ? (
-                  "Sem pendências no período"
-                ) : (
-                  <>
-                    <span
-                      className={`font-semibold ${
-                        delta > 0 ? "text-success" : "text-danger"
-                      }`}
-                    >
-                      {delta > 0 ? "+" : ""}
-                      {formatCurrency(delta)}
-                    </span>{" "}
-                    no período
-                  </>
-                )}
-              </p>
-            </article>
-          );
+          return {
+            label: `Em ${kpi.days} dias`,
+            value: formatCurrency(kpi.value),
+            danger: kpi.value < 0,
+            hint:
+              delta === 0
+                ? "Sem pendências no período"
+                : `${delta > 0 ? "+" : ""}${formatCurrency(delta)} no período`,
+          };
         })}
-      </div>
+      />
 
       {scheduledAhead !== 0 && (
         <p className="rounded-lg border border-border bg-background px-4 py-3 text-xs text-muted">
@@ -387,18 +365,13 @@ export function CashflowProjectionPanel({
         </p>
       )}
 
-      <section className="rounded-lg border border-border bg-card p-5 shadow-card">
+      <section className="card-surface">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <span className="icon-chip icon-chip-premium h-10 w-10">
-              <ChartLineUp size={20} weight="light" aria-hidden />
-            </span>
-            <div>
-              <h4 className="section-title">Evolução do saldo</h4>
-              <p className="text-sm text-muted">Realizado até hoje, projetado dali em diante</p>
-            </div>
+          <div>
+            <h4 className="section-title">Evolução do saldo</h4>
+            <p className="text-sm text-muted">Realizado até hoje, projetado dali em diante</p>
           </div>
-          <div className="flex items-center rounded-lg border border-border bg-background p-0.5">
+          <div className="flex w-fit items-center rounded-lg border border-border bg-background p-0.5">
             {HORIZON_OPTIONS.map((option) => (
               <button
                 key={option.value}
@@ -456,18 +429,13 @@ export function CashflowProjectionPanel({
         </section>
       )}
 
-      <section className="rounded-lg border border-border bg-card p-5 shadow-card">
+      <section className="card-surface">
         <h4 className="section-title">Movimentações futuras</h4>
         <p className="mt-1 text-sm text-muted">
           Receitas e despesas em aberto com vencimento a partir de hoje, incluindo parcelas.
         </p>
         {upcoming.length === 0 ? (
-          <EmptyState
-            className="mt-4"
-            icon={<ChartLineUp size={20} weight="light" aria-hidden />}
-            title="Nenhuma pendência à frente"
-            description="Receitas e despesas em aberto com vencimento futuro aparecem aqui."
-          />
+          <p className="mt-2 text-sm text-muted">Nenhuma pendência à frente.</p>
         ) : (
           <ul className="mt-4 divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
             {upcoming.map((item) => (

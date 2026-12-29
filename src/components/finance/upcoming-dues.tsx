@@ -1,8 +1,7 @@
 "use client";
 
-import { CalendarBlank, WarningCircle } from "@phosphor-icons/react";
+import { WarningCircle } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { dueRelativeLabel, isOverdue, todayDateKey } from "@/lib/finance/due";
 import type { PaymentStatus, TransactionType } from "@/lib/finance/types";
 import { formatCurrency } from "@/lib/utils/format";
@@ -28,11 +27,9 @@ export function UpcomingDuesList({
 }) {
   if (items.length === 0) {
     return (
-      <EmptyState
-        icon={<CalendarBlank size={20} weight="light" aria-hidden />}
-        title="Nada vencendo por agora"
-        description="Contas vencidas ou com vencimento nos próximos 7 dias aparecem aqui."
-      />
+      <p className="text-sm text-muted">
+        Nada vencido nem vencendo nos próximos 7 dias.
+      </p>
     );
   }
 
@@ -116,18 +113,18 @@ export function UpcomingDuesSection({
   ).length;
 
   return (
-    <section className="rounded-lg border border-border bg-card p-5 shadow-card">
-      <div className="mb-4 flex items-center gap-3">
-        <span className="icon-chip h-10 w-10 bg-warning/12 text-warning">
-          <CalendarBlank size={20} weight="light" aria-hidden />
-        </span>
-        <div>
-          <h2 className="section-title">Contas a vencer</h2>
+    <section className="card-surface">
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
+        <h2 className="section-title">Contas a vencer</h2>
+        {/* Vazio, a frase de baixo já diz o prazo. */}
+        {items.length > 0 && (
           <p className="text-sm text-muted">
             Vencidas e próximas 7 dias
-            {overdueCount > 0 ? ` · ${overdueCount} vencida${overdueCount === 1 ? "" : "s"}` : ""}
+            {overdueCount > 0
+              ? ` · ${overdueCount} vencida${overdueCount === 1 ? "" : "s"}`
+              : ""}
           </p>
-        </div>
+        )}
       </div>
       <UpcomingDuesList items={items} today={today} onMarkPaid={onMarkPaid} />
     </section>
