@@ -29,6 +29,12 @@ import { syncVehicles } from "@/lib/clients/sync-vehicles";
 import type { QuoteServiceRow } from "@/lib/quotes/catalog";
 import { exportQuoteToPdf } from "@/lib/quotes/export-pdf";
 import {
+  filtrarPorSituacao,
+  opcoesDeFiltro,
+  textoDeListaVazia,
+  type FiltroDeOrcamentos,
+} from "@/lib/quotes/filtro";
+import {
   MANUAL_QUOTE_STATUSES,
   QUOTE_STATUS_LABEL,
   quoteClientLabel,
@@ -266,6 +272,7 @@ export function QuotesPage() {
   const [services, setServices] = useState<QuoteServiceRow[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<FiltroDeOrcamentos>("todos");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -312,6 +319,8 @@ export function QuotesPage() {
       ),
     [quotes, busca]
   );
+  const filtros = opcoesDeFiltro(quotes, orcamentosAchados, filtro);
+  const orcamentosNaTela = filtrarPorSituacao(orcamentosAchados, filtro);
   const addedServiceIds = useMemo(
     () => new Set(items.map((item) => item.serviceId)),
     [items]
@@ -709,6 +718,12 @@ export function QuotesPage() {
       if (itemsError) throw itemsError;
 
       await loadQuotes(workshopId);
+      if (!editingId) {
+        // O novo nasce pendente: com outro filtro ligado, ou uma busca que não
+        // combina, ele não apareceria e daria a impressão de não ter salvado.
+        setFiltro("todos");
+        setBusca("");
+      }
       setSaving(false);
       closeForm();
     } catch (err) {
@@ -853,7 +868,7 @@ export function QuotesPage() {
             onChange={setBusca}
             placeholder="Cliente, serviço, status ou valor"
             rotulo="Buscar orçamento por cliente, item, status, data ou valor"
-            achados={orcamentosAchados.length}
+            achados={orcamentosNaTela.length}
             total={quotes.length}
           />
         </div>
@@ -861,6 +876,39 @@ export function QuotesPage() {
 
       {/* Sem overflow-hidden: o menu de status da última linha sai do cartão. */}
       <div className="@container w-full rounded-[0.875rem] border border-border bg-card shadow-card">
+          {filtros.length > 0 && (
+            // Quebra em duas linhas no celular, em vez de rolar para o lado.
+            <div
+              role="group"
+              aria-label="Filtrar orçamentos por situação"
+              className="flex flex-wrap gap-1 border-b border-border px-3 py-2.5 @4xl:px-4"
+            >
+              {filtros.map((opcao) => {
+                const escolhido = opcao.value === filtro;
+                return (
+                  <button
+                    key={opcao.value}
+                    type="button"
+                    onClick={() => setFiltro(opcao.value)}
+                    aria-pressed={escolhido}
+                    className={`flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:min-h-8 ${
+                      escolhido
+                        ? "bg-primary text-white"
+                        : "text-muted hover:bg-background hover:text-foreground"
+                    }`}
+                  >
+                    {opcao.label}
+                    <span
+                      className={`text-xs tabular-nums ${escolhido ? "text-white/75" : ""}`}
+                    >
+                      {opcao.quantos}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div
             className={`hidden items-center gap-x-4 border-b border-border px-5 py-3 text-xs font-medium text-muted @4xl:grid ${QUOTE_TABLE_COLUMNS}`}
           >
@@ -891,12 +939,12 @@ export function QuotesPage() {
                 Use o botão Novo orçamento para montar a primeira proposta.
               </p>
             </div>
-          ) : orcamentosAchados.length === 0 ? (
+          ) : orcamentosNaTela.length === 0 ? (
             <p className="px-5 py-6 text-sm text-muted">
-              Nada encontrado para “{busca.trim()}”.
+              {textoDeListaVazia(filtro, busca)}
             </p>
           ) : (
-            orcamentosAchados.map((quote) => (
+            orcamentosNaTela.map((quote) => (
               <article
                 key={quote.id}
                 className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-border px-4 py-3.5 transition-colors last:border-b-0 hover:bg-background/60 @4xl:px-5 @4xl:py-3 ${QUOTE_TABLE_COLUMNS}`}
