@@ -3,12 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Microphone, PaperPlaneTilt, Sparkle } from "@phosphor-icons/react";
 import type { AgendaService, Appointment } from "@/lib/agenda/types";
-import {
-  casar,
-  casarServicos,
-  casarVeiculo,
-  type DitadoBruto,
-} from "@/lib/agenda/ditado";
+import { ditadoVazio, type DitadoBruto } from "@/lib/agenda/ditado";
+import { montarRascunho, type RascunhoDitado } from "@/lib/agenda/rascunho-do-ditado";
 import {
   aplicar as aplicarSugestao,
   completarSozinho,
@@ -32,15 +28,6 @@ import type { Client } from "@/types/client";
  * mesma regra da leitura de nota: a IA sugere, o Jozemar confere na tela que
  * já conhece e salva no botão de sempre.
  */
-
-export interface RascunhoDitado {
-  clientId: string;
-  vehicleId: string;
-  serviceIds: string[];
-  date: string;
-  startTime: string;
-  notes: string;
-}
 
 /** O reconhecimento de fala do navegador, que o TypeScript não conhece. */
 type Reconhecimento = {
@@ -81,7 +68,6 @@ export function AgendaDitado({
   const [lendo, setLendo] = useState(false);
   const [ouvindo, setOuvindo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [naoAchei, setNaoAchei] = useState<string[]>([]);
   const [temMicrofone, setTemMicrofone] = useState(false);
   const reconhecimentoRef = useRef<Reconhecimento | null>(null);
   const campoRef = useRef<HTMLInputElement>(null);
@@ -214,59 +200,11 @@ export function AgendaDitado({
     r.start();
   }
 
-  /** Casa o que a frase disse com o cadastro e preenche o formulário. */
-  function aplicar(ditado: DitadoBruto) {
-    const faltou: string[] = [];
-
-    const cliente = ditado.cliente
-      ? casar(
-          ditado.cliente,
-          clients.map((c) => ({ id: c.id, nome: c.name }))
-        )
-      : null;
-    if (ditado.cliente && !cliente?.achado) faltou.push(`cliente "${ditado.cliente}"`);
-
-    const achadoCliente = cliente?.achado
-      ? clients.find((c) => c.id === cliente.achado?.id)
-      : undefined;
-
-    const veiculos = (achadoCliente?.vehicles ?? []).map((v) => ({
-      id: v.id,
-      nome: vehicleName(v),
-      placa: v.plate ?? null,
-    }));
-    const veiculo = casarVeiculo(ditado, veiculos);
-    if ((ditado.placa || ditado.veiculo) && !veiculo.achado && achadoCliente) {
-      faltou.push(`veículo "${ditado.placa ?? ditado.veiculo}"`);
-    }
-
-    const catalogo = services
-      .filter((s) => s.active)
-      .map((s) => ({ id: s.id, nome: s.name }));
-    const casados = casarServicos(ditado.servicos, catalogo);
-    casados.forEach((c) => {
-      if (!c.achado) faltou.push(`serviço "${c.procurado}"`);
-    });
-
-    setNaoAchei(faltou);
-    onPreencher({
-      clientId: achadoCliente?.id ?? "",
-      // Sem veículo dito, o primeiro do cliente é o palpite útil — é o que a
-      // tela já faz quando se escolhe um cliente à mão.
-      vehicleId: veiculo.achado?.id ?? achadoCliente?.vehicles?.[0]?.id ?? "",
-      serviceIds: casados.map((c) => c.achado?.id).filter((id): id is string => Boolean(id)),
-      date: ditado.data ?? hoje,
-      startTime: ditado.hora ?? "",
-      notes: ditado.observacao ?? "",
-    });
-  }
-
   async function ler() {
     const texto = frase.trim();
     if (!texto || lendo) return;
     setLendo(true);
     setErro(null);
-    setNaoAchei([]);
     try {
       const r = await fetch("/api/agenda/ditado", {
         method: "POST",
@@ -277,9 +215,21 @@ export function AgendaDitado({
       if (!r.ok) {
         setErro(dados?.error ?? "Não consegui ler a frase.");
       } else {
-        aplicar(dados.ditado as DitadoBruto);
-        setFrase("");
-        setEscolhida(0);
+        const ditado = dados.ditado as DitadoBruto;
+        if (ditado.alteracao) {
+          // Abrir um formulário novo aqui marcaria o mesmo carro duas vezes.
+          setErro(
+            "Por aqui só dá para marcar um agendamento novo. Para mudar um que já existe, abra ele no calendário."
+          );
+        } else if (ditadoVazio(ditado)) {
+          setErro("Não entendi essa frase como um agendamento. Fale de novo ou escreva.");
+        } else {
+          onPreencher(
+            montarRascunho({ ditado, frase: texto, clients, services, hoje })
+          );
+          setFrase("");
+          setEscolhida(0);
+        }
       }
     } catch {
       setErro("Não consegui falar com o servidor. Use o formulário.");
@@ -352,7 +302,7 @@ export function AgendaDitado({
                 else void ler();
               }
             }}
-            placeholder="Ex.: Adriana, Corolla, amanhã 9h, lavagem técnica"
+            placeholder="Ex.: Adriana, Corolla, amanhã das 9 às 11, lavagem técnica, 150 reais"
             aria-label="Frase do agendamento"
             autoComplete="off"
             className="relative w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
@@ -474,12 +424,6 @@ export function AgendaDitado({
       )}
       {lendo && <p className="mt-2 text-xs text-muted">Lendo a frase…</p>}
       {erro && <p className="mt-2 text-xs text-danger">{erro}</p>}
-      {naoAchei.length > 0 && (
-        // O resto já foi para o formulário; isto é o que ficou sem casar.
-        <p className="mt-2 text-xs text-muted">
-          Preenchi o que deu. Não achei no cadastro: {naoAchei.join(", ")}.
-        </p>
-      )}
     </div>
   );
 }

@@ -42,8 +42,8 @@ import {
   useBodyScrollLock,
   useOcultarBotaoFlutuante,
 } from "@/lib/utils/body-scroll-lock";
-import { AgendaDitado, type RascunhoDitado } from "@/components/agenda/agenda-ditado";
-import { horaDeFim } from "@/lib/agenda/ditado";
+import { AgendaDitado } from "@/components/agenda/agenda-ditado";
+import type { RascunhoDitado } from "@/lib/agenda/rascunho-do-ditado";
 import { assertMutationRows } from "@/lib/supabase/mutations";
 import { formatCurrency } from "@/lib/utils/format";
 import {
@@ -115,6 +115,7 @@ import {
   getShortClientName,
   getServicePrice,
   parseAppointmentAmount,
+  valorParaCampo,
   calculateServicesTotal,
   isCustomAppointmentTotal,
   buildServiceOrderItems,
@@ -821,6 +822,8 @@ export function AgendaCalendar() {
   const [serviceListActionsAppointment, setServiceListActionsAppointment] =
     useState<Appointment | null>(null);
   const [formFromServiceList, setFormFromServiceList] = useState(false);
+  /** O que veio da frase ditada, para mostrar o que ainda pede conferência. */
+  const [doDitado, setDoDitado] = useState<RascunhoDitado | null>(null);
   const [limiteDaLista, setLimiteDaLista] = useState(PASSO_DA_LISTA);
   const [buscaDaLista, setBuscaDaLista] = useState("");
   const telaDeCelular = useTelaDeCelular();
@@ -1229,6 +1232,10 @@ export function AgendaCalendar() {
   })();
   const timelineMarkers = ["07h", "09h", "11h", "13h", "15h", "17h", "19h"];
   const agendandoNoPainel = creating && !formFromServiceList;
+  // O aviso some quando ele mexe no campo: já viu e já resolveu.
+  const avisosDoDitado = (doDitado?.avisos ?? []).filter(
+    ({ campo }) => String(form[campo]) === String(doDitado?.[campo])
+  );
   const painelAberto = dayDrawerOpen || (agendandoNoPainel && !painelSaindo);
   const cartoesEmDuasColunas =
     !agendandoNoPainel && selectedAppointments.length > CARTOES_EM_UMA_COLUNA;
@@ -1293,10 +1300,7 @@ export function AgendaCalendar() {
       const current =
         hasCustomTotalAmount && !Number.isNaN(customTotalAmount)
           ? prev.totalAmount
-          : servicesTotal.toLocaleString("pt-BR", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            });
+          : valorParaCampo(servicesTotal);
 
       return { ...prev, totalAmount: current };
     });
@@ -1306,7 +1310,7 @@ export function AgendaCalendar() {
   function saveTotalAmount() {
     try {
       const amount = parseAppointmentAmount(form.totalAmount);
-      setForm((prev) => ({ ...prev, totalAmount: String(amount) }));
+      setForm((prev) => ({ ...prev, totalAmount: valorParaCampo(amount) }));
       setEditingTotalAmount(false);
       setError(null);
     } catch (err) {
@@ -1335,6 +1339,7 @@ export function AgendaCalendar() {
       notes: "",
     });
     setError(null);
+    setDoDitado(null);
     setCatalogOpen(false);
     setEditingTotalAmount(false);
     setOpenSelectId(null);
@@ -1376,20 +1381,16 @@ export function AgendaCalendar() {
     setForm((atual) => ({
       ...atual,
       date: rascunho.date,
-      endDate: rascunho.date,
+      endDate: rascunho.endDate,
       startTime: rascunho.startTime,
-      endTime: horaDeFim(
-        rascunho.startTime,
-        rascunho.serviceIds.map(
-          (id) => services.find((s) => s.id === id)?.duration_minutes
-        ),
-        timeSlots
-      ),
+      endTime: rascunho.endTime,
       clientId: rascunho.clientId,
       vehicleId: rascunho.vehicleId,
       serviceIds: rascunho.serviceIds,
+      totalAmount: rascunho.totalAmount,
       notes: rascunho.notes,
     }));
+    setDoDitado(rascunho);
     setFormFromServiceList(true);
     setCreating(true);
   }
@@ -1493,7 +1494,7 @@ export function AgendaCalendar() {
       servicePrices: appointment.servicePrices ?? {},
       totalAmount:
         useCustomTotal && appointment.totalAmount > 0
-          ? String(appointment.totalAmount)
+          ? valorParaCampo(appointment.totalAmount)
           : "",
       notes: appointment.notes,
       // Editar agendamento existente nunca cria pré-cadastro: o cliente já existe.
@@ -3185,6 +3186,21 @@ export function AgendaCalendar() {
                   <X size={16} weight={AGENDA_ICON_WEIGHT} aria-hidden />
                 </button>
               </div>
+
+              {doDitado && (
+                <div className="border-b border-border bg-background px-5 py-3">
+                  <p className="text-sm text-muted">“{doDitado.frase}”</p>
+                  {avisosDoDitado.length > 0 && (
+                    <ul role="status" className="mt-1.5 space-y-1">
+                      {avisosDoDitado.map((aviso) => (
+                        <li key={aviso.texto} className="text-sm font-medium text-warning">
+                          {aviso.texto}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
 
               {/* Two-column body */}
               <div className="grid grid-cols-1 gap-0 sm:grid-cols-2">

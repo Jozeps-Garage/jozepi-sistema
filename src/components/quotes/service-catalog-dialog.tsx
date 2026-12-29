@@ -184,7 +184,7 @@ export function SelectedCatalogItems({
                   key={item.serviceId}
                   className="border-b border-border last:border-b-0"
                 >
-                  <td className="truncate px-2.5 py-1.5 text-xs font-medium text-foreground">
+                  <td className="break-words px-2.5 py-1.5 text-xs font-medium text-foreground">
                     {item.name}
                   </td>
                   <td className="px-1.5 py-1.5">

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   casar,
   casarServicos,
-  casarVeiculo,
+  ditadoVazio,
   interpretarResposta,
   normalizar,
 } from "../src/lib/agenda/ditado.ts";
@@ -71,21 +71,34 @@ test("os serviços não encontrados voltam na lista, para a tela avisar", () => 
   assert.equal(r[1].procurado, "enceramento");
 });
 
-test("a placa identifica o veículo mesmo com o modelo errado", () => {
-  const veiculos = [
-    { id: "v1", nome: "Honda Civic", placa: "ABC1D23" },
-    { id: "v2", nome: "Fiat Uno", placa: "XYZ9876" },
-  ];
-  const bruto = interpretarResposta({ placa: "abc-1d23", veiculo: "Corolla" });
-  const c = casarVeiculo(bruto, veiculos);
-  assert.equal(c.achado?.id, "v1");
-  assert.equal(c.como, "exato");
+test("nome que vale para dois serviços não escolhe por ele", () => {
+  const c = casar("polimento", CATALOGO);
+  assert.equal(c.achado, null);
+  assert.deepEqual(c.empatados.map((s) => s.id), ["s2", "s3"]);
+  assert.deepEqual(casar("polimento tecnico", CATALOGO).empatados, []);
 });
 
-test("sem placa, cai no modelo", () => {
-  const veiculos = [{ id: "v1", nome: "Honda Civic", placa: null }];
-  const bruto = interpretarResposta({ veiculo: "civic" });
-  assert.equal(casarVeiculo(bruto, veiculos).achado?.id, "v1");
+test("saída e valor chegam nos próprios campos", () => {
+  const r = interpretarResposta({
+    hora: "13:00",
+    data_fim: "2026-12-31",
+    hora_fim: "08:00",
+    valor: 650,
+  });
+  assert.equal(r.dataFim, "2026-12-31");
+  assert.equal(r.horaFim, "08:00");
+  assert.equal(r.valor, 650);
+});
+
+test("valor que não é preço é descartado", () => {
+  for (const valor of ["150", 0, -10, Number.NaN, null, undefined]) {
+    assert.equal(interpretarResposta({ valor }).valor, null);
+  }
+});
+
+test("frase que não disse nada útil não abre formulário", () => {
+  assert.equal(ditadoVazio(interpretarResposta({ observacao: "oi" })), true);
+  assert.equal(ditadoVazio(interpretarResposta({ hora: "10:00" })), false);
 });
 
 test("hora fora do formato é descartada em vez de virar lixo", () => {

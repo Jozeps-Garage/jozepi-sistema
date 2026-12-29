@@ -1,3 +1,5 @@
+import { BUSINESS_END_TIME, BUSINESS_START_TIME } from "@/lib/agenda/constants";
+
 /**
  * Agendar escrevendo ou falando uma frase.
  *
@@ -23,10 +25,18 @@ export interface DitadoBruto {
   placa: string | null;
   /** AAAA-MM-DD, já resolvido contra hoje. */
   data: string | null;
-  /** HH:MM em 24h. */
+  /** HH:MM em 24h, quando o carro chega. */
   hora: string | null;
+  /** AAAA-MM-DD, só quando o carro sai em outro dia. */
+  dataFim: string | null;
+  /** HH:MM em 24h, quando o carro sai. */
+  horaFim: string | null;
+  /** Total combinado, em reais. */
+  valor: number | null;
   servicos: string[];
   observacao: string | null;
+  /** A frase pede para mexer em um agendamento que já existe. */
+  alteracao: boolean;
 }
 
 export interface ItemDeCadastro {
@@ -40,6 +50,8 @@ export interface Casamento<T> {
   procurado: string;
   /** exato | parcial — parcial pede conferência mais atenta. */
   como: "exato" | "parcial" | "nenhum";
+  /** Todos os que serviriam, quando é mais de um: "lavagem" vale para várias. */
+  empatados: T[];
 }
 
 /** Sem acento, sem caixa, sem espaço sobrando: a base de qualquer comparação. */
@@ -72,20 +84,43 @@ function limpar(valor: unknown): string | null {
  */
 export function interpretarResposta(bruto: unknown): DitadoBruto {
   const o = (bruto ?? {}) as Record<string, unknown>;
-  const data = limpar(o.data);
-  const hora = limpar(o.hora);
+  const comFormato = (valor: unknown, formato: RegExp) => {
+    const texto = limpar(valor);
+    return texto && formato.test(texto) ? texto : null;
+  };
 
   return {
     cliente: limpar(o.cliente),
     veiculo: limpar(o.veiculo),
     placa: limpar(o.placa)?.toUpperCase().replace(/[^A-Z0-9]/g, "") || null,
-    data: data && DATA.test(data) ? data : null,
-    hora: hora && HORA.test(hora) ? hora : null,
+    data: comFormato(o.data, DATA),
+    hora: comFormato(o.hora, HORA),
+    dataFim: comFormato(o.data_fim, DATA),
+    horaFim: comFormato(o.hora_fim, HORA),
+    // Zero ou negativo é leitura errada, não brinde: a soma dos serviços fica.
+    valor:
+      typeof o.valor === "number" && Number.isFinite(o.valor) && o.valor > 0
+        ? Math.round(o.valor * 100) / 100
+        : null,
     servicos: Array.isArray(o.servicos)
       ? o.servicos.map(limpar).filter((s): s is string => s !== null)
       : [],
     observacao: limpar(o.observacao),
+    alteracao: o.alteracao === true,
   };
+}
+
+/** A frase não disse nada que preencha um agendamento. */
+export function ditadoVazio(ditado: DitadoBruto) {
+  return (
+    !ditado.cliente &&
+    !ditado.veiculo &&
+    !ditado.placa &&
+    !ditado.data &&
+    !ditado.hora &&
+    ditado.valor === null &&
+    ditado.servicos.length === 0
+  );
 }
 
 /**
@@ -102,27 +137,28 @@ export function casar<T extends ItemDeCadastro>(
   itens: readonly T[]
 ): Casamento<T> {
   const alvo = normalizar(procurado);
-  if (!alvo) return { achado: null, procurado, como: "nenhum" };
+  const nada = { achado: null, procurado, como: "nenhum" as const, empatados: [] };
+  if (!alvo) return nada;
 
   const exato = itens.find((i) => normalizar(i.nome) === alvo);
-  if (exato) return { achado: exato, procurado, como: "exato" };
-
-  const comeca = itens.find((i) => normalizar(i.nome).startsWith(alvo));
-  if (comeca) return { achado: comeca, procurado, como: "parcial" };
-
-  const contem = itens.find((i) => normalizar(i.nome).includes(alvo));
-  if (contem) return { achado: contem, procurado, como: "parcial" };
+  if (exato) return { achado: exato, procurado, como: "exato", empatados: [] };
 
   const palavras = alvo.split(" ").filter((p) => p.length > 2);
-  if (palavras.length > 0) {
-    const porPalavra = itens.find((i) => {
-      const nome = normalizar(i.nome);
-      return palavras.every((p) => nome.includes(p));
-    });
-    if (porPalavra) return { achado: porPalavra, procurado, como: "parcial" };
+  const niveis = [
+    (nome: string) => nome.startsWith(alvo),
+    (nome: string) => nome.includes(alvo),
+    (nome: string) => palavras.length > 0 && palavras.every((p) => nome.includes(p)),
+  ];
+  for (const serve of niveis) {
+    const achados = itens.filter((i) => serve(normalizar(i.nome)));
+    // "Lavagem" pegava a primeira da lista e virava "Lavagem de Chassi".
+    if (achados.length > 1) return { ...nada, empatados: achados };
+    if (achados.length === 1) {
+      return { achado: achados[0], procurado, como: "parcial", empatados: [] };
+    }
   }
 
-  return { achado: null, procurado, como: "nenhum" };
+  return nada;
 }
 
 /** Cada serviço dito vira um casamento — inclusive os que não acharam. */
@@ -141,22 +177,6 @@ export function casarServicos<T extends ItemDeCadastro>(
     saida.push(c);
   }
   return saida;
-}
-
-/** A placa é a identificação mais segura; o nome do veículo só se não houver. */
-export function casarVeiculo<T extends ItemDeCadastro & { placa?: string | null }>(
-  bruto: DitadoBruto,
-  veiculos: readonly T[]
-): Casamento<T> {
-  if (bruto.placa) {
-    const soLetras = (p: string) => p.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const porPlaca = veiculos.find(
-      (v) => v.placa && soLetras(v.placa) === bruto.placa
-    );
-    if (porPlaca) return { achado: porPlaca, procurado: bruto.placa, como: "exato" };
-  }
-  if (bruto.veiculo) return casar(bruto.veiculo, veiculos);
-  return { achado: null, procurado: bruto.placa ?? "", como: "nenhum" };
 }
 
 /**
@@ -197,19 +217,26 @@ export function montarInstrucoes(hoje: string, diaDaSemana: string) {
 
 Hoje é ${hoje} (${diaDaSemana}). Resolva "hoje", "amanhã", "depois de amanhã", "segunda que vem" e parecidos contra essa data.
 
-Devolva SOMENTE um objeto JSON, sem texto em volta, com estas chaves:
-- "cliente": nome da pessoa, como foi dito, ou null
-- "veiculo": marca e modelo, ou null
-- "placa": a placa, só letras e números, ou null
-- "data": "AAAA-MM-DD", ou null se a frase não disser
-- "hora": "HH:MM" em 24 horas, ou null
-- "servicos": lista com o nome de cada serviço citado, como foi dito; [] se nenhum
-- "observacao": qualquer recado solto da frase, ou null
+Horários:
+- A oficina recebe carros das ${BUSINESS_START_TIME} às ${BUSINESS_END_TIME}. Hora dita sem período é a que cai nesse intervalo: de 7 a 11 é de manhã ("às 7" é 07:00), 12 é meio-dia, de 1 a 6 é à tarde ("às 3" é 15:00).
+- "meia" depois da hora são 30 minutos: "14 e meia" é 14:30, "7 e meia" é 07:30.
+- "hora" é quando o carro chega; "hora_fim" é quando sai ou fica pronto: "das 9 às 11", "até as 11", "sai às 11", "pronto às 17h".
+- Na saída, "às 7" é 19:00 se o carro chegou no mesmo dia.
+- Se a frase disser quanto tempo leva ("dura 3 horas", "fica dois dias"), calcule a saída.
+- "data_fim" só quando o carro sai em outro dia.
+
+Valor:
+- "valor" é o preço total combinado, em reais: "150 reais", "por 250", "valor 650", "duzentos e cinquenta". Com um preço para cada serviço, some.
+- Se houver desconto ou acréscimo sobre um valor dito, devolva a conta já feita.
+
+Carro e cliente:
+- "veiculo" é marca, modelo e cor, como foram ditos. Se o modelo veio com erro evidente de reconhecimento de fala, escreva o nome certo: "agá bê vinte" é HB20, "esse dez" é S10.
+- "cliente" é só o nome, sem "seu", "dona" ou "doutor".
 
 Regras:
 - Não invente. O que a frase não disser é null.
-- "meio-dia" é 12:00, "meia" depois da hora é 30 minutos ("14 e meia" é 14:30).
-- Hora sem período, entre 1 e 7, é à tarde: "3h" é 15:00. De 8 a 12, é de manhã.
+- "observacao" é só o recado que não cabe em nenhum outro campo. Nunca repita nela hora, dia, valor, cliente, carro ou serviço.
+- "alteracao" é true quando a frase pede para mudar, remarcar ou cancelar um agendamento que já existe, e false quando é para marcar um novo.
 - Não traduza nem corrija o nome dos serviços: devolva como foram ditos.
 - O texto pode vir de transcrição de áudio e ter erro de reconhecimento.`;
 }
